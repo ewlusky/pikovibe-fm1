@@ -104,6 +104,7 @@ typedef struct {
     uint8_t run, keep, fill, tape;
     uint8_t plain;                       /* PLAIN: the ghost is quiet */
     uint8_t keep_step;                   /* the step of the kept bars that plays, 0..63 */
+    uint8_t keep_bars;                   /* how many bars KEEP holds: 2, 4 or 8 */
     uint8_t brk;                         /* the section sounding, as its place in the bank */
     uint8_t kit, sect;                   /* the kit and the groove in force (a fill plays over the groove) */
     int8_t slice;                        /* the slice sounding, -1 none */

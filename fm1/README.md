@@ -16,7 +16,7 @@ manner of the Erica Synths Pikocore XL. Every press it makes shows on the key li
 place the sound is really read from, so rolls, reverses, brakes and scratches all show. One button keeps what just
 happened going round, one grabs it to tape, and one puts everything back.
 
-This is version 4.0 (the change list is at the end). Every effect has three settings now, and each one changes the
+This is version 4.0.1 (the change list is at the end). Every effect has three settings now, and each one changes the
 sound so that it is heard (a test turns every one of the 114 and listens); the long holds have jobs of their own:
 PLAIN (FX), KEEP four and eight bars (SEQ) and SYNC (SEL), so the FM-1 follows a MIDI clock; and while an effect
 sounds, a little picture of it moves in the header in time with the music. The bank has nine kits. Version 3.0 brought the library of thirty-two effects (after the Pocket Operators' punch-in
@@ -500,6 +500,14 @@ by lane, and a change that is heard twice before the next), to Vald Labs' [Vekte
 (the families of generators, density apart from chance), to the OXI One's stochastic modes and to Squarp's Hapax
 (chance by the beat); the code is written here.
 The kits are listed in [bank/SOURCES.md](bank/SOURCES.md).
+
+## Changes in 4.0.1
+
+Found by running 4.0 on the FM-1's chip in the emulator, driven by the remote panel:
+
+- FX held for PLAIN let every lock go first (FX's press is its tap). The hold now puts the locks back as they were,
+  and the scene's SAVE mark too; a tap of FX still lets them go.
+- After SEQ held, the screen said KEEP THE LAST 2 BARS over KEEP 4 BARS. It says the bars KEEP really holds.
 
 ## Changes in 4.0
 

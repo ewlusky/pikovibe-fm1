@@ -3615,6 +3615,7 @@ void pv_main(int n)
         pv_ui.keep = kept;
         pv_ui.plain = plain;
         pv_ui.keep_step = (uint8_t)(kept ? (gstep - keep_t + keep_n - 1u) & KM : 0u);
+        pv_ui.keep_bars = (uint8_t)(keep_n >> 3);
         pv_ui.fill = (uint8_t)(fill_on || fill_req || fill_run || af_run);
         pv_ui.kit = (uint8_t)cur_kit;
         pv_ui.sect = (uint8_t)cur_sect;
