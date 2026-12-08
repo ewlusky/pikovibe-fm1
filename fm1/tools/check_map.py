@@ -334,14 +334,15 @@ def check(text, app, engine, doc):
         if fx not in by_fx:
             bad("key %d holds %s, which is not in the library" % (k + 1, fx))
     # the locks are three numbers (P_LOCKS, and P_ODDS's two for the part locks). The ones the engine reads are written
-    # in one place, pk_locks_put, and that is called from two: pk_lock (K4 with a key held) and pk_act (FX: all off)
+    # in one place, pk_locks_put, and that is called from two: pk_lock (K4 with a key held) and pk_act (FX: all off;
+    # FX held for PLAIN: back what that press let go)
     lw = r"\[P_(?:LOCKS|ODDS)[^\]]*\] *=[^=]"
     if len(re.findall(r"pv_val" + lw, app)) != 3 or len(re.findall(r"pv_val" + lw, body("pk_locks_put"))) != 3 or \
             re.search(r"\bpk_set\(P_(?:LOCKS|ODDS)", app) or re.search(r"scn\[[^\]]*\]" + lw, app) or \
-            len(re.findall(r"\bpk_locks_put\(", app)) != 3 or len(re.findall(r"\bpk_locks_put\(", body("pk_lock"))) != 1 or \
-            len(re.findall(r"\bpk_locks_put\(", body("pk_act"))) != 1 or \
+            len(re.findall(r"\bpk_locks_put\(", app)) != 4 or len(re.findall(r"\bpk_locks_put\(", body("pk_lock"))) != 1 or \
+            len(re.findall(r"\bpk_locks_put\(", body("pk_act"))) != 2 or \
             len(re.findall(r"\bpv_lock_put\(", app)) != 1 or len(re.findall(r"\bpv_lock_put\(", body("pk_lock"))) != 1:
-        bad("app.c sets the locks in more than the two places (pk_lock: K4 with a key held; A_UNLOCK: every one off)")
+        bad("app.c sets the locks in more than the two places (pk_lock: K4 with a key held; A_UNLOCK: every one off, and A_PLAIN: back)")
     if len(re.findall(r"\bpv_key_set\(", app)) != 2 or len(re.findall(r"\bpv_key_set\(", body("pk_pick"))) != 1 or \
             len(re.findall(r"\bpv_key_set\(", body("pk_factory"))) != 1:
         bad("app.c gives a key its effect in more than one place (pk_pick: SELECT with the key held)")

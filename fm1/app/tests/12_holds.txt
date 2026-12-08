@@ -36,6 +36,26 @@ expect plain 11
 turn K1 -1
 expect plain 0
 expect v.GHOST 99
+# PLAIN keeps the locks: FX's press lets them go, and its hold puts them back; a tap still lets them go
+key b5 down 100 60
+wait 40
+turn K4 2 20
+key b5 up
+wait 40
+expect v.locks 32
+press FX
+wait 700
+release FX
+expect plain 11
+expect v.locks 32
+press FX
+wait 700
+release FX
+expect plain 0
+expect v.locks 32
+tap FX
+wait 60
+expect v.locks 0
 # KEEP: a tap takes two bars; held, four, then eight, then two
 tap SEQ
 wait 40

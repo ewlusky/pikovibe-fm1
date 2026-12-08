@@ -260,6 +260,9 @@ static struct {
     uint8_t plain;                       /* PLAIN (FX held): the ghost quiet */
     uint32_t wipe_t;                     /* a scene landed: a light runs over the wave from then (0: none) */
     uint8_t keep_i;                      /* KEEP's length: two, four, eight bars (0..2) */
+    int16_t ul_v[3];                     /* FX's press let these locks go (P_LOCKS, P_ODDS 0 and 1): a hold for PLAIN */
+    uint8_t ul_dirty;                    /* puts them back, and the scene's mark as it was */
+    uint32_t ul_t;                       /* when (0: none) */
     uint8_t ck_off;                      /* SYNC off: a MIDI clock is not followed */
     uint8_t ck_n;                        /* the clock: beats in ck_beat, up to 9 */
     uint32_t ck_last, ck_tick, ck_pos;   /* ... its last tick (ms), its ticks, and ticks since its START (0: none) */
@@ -692,6 +695,11 @@ static void pk_act(int a, int on, uint32_t now)
         pk_say_num("KEEP", "BARS", 2 << pk_ui.keep_i);
         break;
     case A_PLAIN:                                    /* the bare break; the knobs stay where they are */
+        if (pk_ui.ul_t && now - pk_ui.ul_t < PV_HOLD_MS + 200u) {   /* (the locks the press let go, back) */
+            pk_locks_put(pk_ui.ul_v[0], pk_ui.ul_v[1], pk_ui.ul_v[2]);
+            pk_dirty = pk_ui.ul_dirty;
+        }
+        pk_ui.ul_t = 0;
         pk_ui.plain = (uint8_t)!pk_ui.plain;
         pv_ev_plain(pk_ui.plain);
         app_say("PLAIN", pk_ui.plain ? "THE GHOST IS QUIET" : "THE GHOST IS BACK");
@@ -703,6 +711,11 @@ static void pk_act(int a, int on, uint32_t now)
             app_say("FILL", "");
         break;
     case A_UNLOCK:                                   /* every lock lets go, the part locks too */
+        pk_ui.ul_v[0] = pv_val[P_LOCKS];             /* (kept, should the press become a hold: PLAIN) */
+        pk_ui.ul_v[1] = pv_val[P_ODDS];
+        pk_ui.ul_v[2] = pv_val[P_ODDS + 1];
+        pk_ui.ul_dirty = pk_dirty;
+        pk_ui.ul_t = now | 1u;
         if (pk_locked() | pk_parted()) {
             pk_locks_put(0, 0, 0);
             app_say("LOCKS", "ALL FREE");
@@ -1180,7 +1193,10 @@ static void pk_watch(uint32_t now)
         pk_ui.tape_was = (uint8_t)tape;
     }
     if (keep != pk_ui.keep_was) {
-        app_say("KEEP", keep ? "THE LAST 2 BARS" : "OFF");
+        if (keep)
+            pk_say_num("KEEP", "BARS", pv_ui.keep_bars ? pv_ui.keep_bars : 2);
+        else
+            app_say("KEEP", "OFF");
         pk_ui.keep_was = (uint8_t)keep;
     }
     if (now - pk_ui.gap_t >= 1000u) {                /* the longest gap of the second gone, for the status line */
