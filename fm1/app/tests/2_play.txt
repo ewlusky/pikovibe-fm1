@@ -1,0 +1,122 @@
+# PIKOVIBE FM-1 in the host simulator: the groove plays and the playhead is where the sound is; a white key plays its
+# slice at once and repeats while held; let go, the groove is where it would have been; another kit, another section
+# and the fill land on the next eighth note with the playhead still on the sound; keys while stopped; MIDI.
+# Scene 16 (BLANK) is the Amen at 165 with no ghost: nothing happens here that the script did not do.
+# At 165 a step (an eighth note) is 181.8 ms and the two bars are 2909 ms.
+wait 700
+master 4096
+turn PRESET 15 20
+expect scene 16
+expect v.GHOST 0
+expect v.TEMPO 165
+expect dirty 0
+wav play.wav
+tap PLAY
+expect run 1
+# one second in: step 5, and the playhead a third of the way through the groove, on the groove itself
+wait 920
+expect step 5
+expect base_slice 5
+expect slice 5
+expect key_slice -1
+expect ghost_slice -1
+expect head >290
+expect head <400
+expect apart <12
+shot playing.png
+# slice 11 under a finger: at once, and the playhead is there, not where the groove is
+key w10 down 110
+wait 40
+expect key_slice 10
+expect slice 10
+expect head >590
+expect head <700
+expect apart >150
+shot key.png
+# held over three more steps: it repeats, the playhead stays in its slice, the groove underneath has moved on
+wait 500
+expect step 8
+expect base_slice 8
+expect slice 10
+expect head >590
+expect head <700
+key w10 up
+wait 40
+expect key_slice -1
+expect slice 8
+expect apart <12
+expect my_marks >2
+# two keys held take turns
+key w0 down
+key w4 down
+wait 420
+expect key_slice >-1
+expect my_marks >3
+key w0 up
+key w4 up
+wait 40
+expect key_slice -1
+expect apart <12
+# a new kit lands within an eighth note, the playhead still on it (the second kit's groove A is the bank's section 5)
+turn ALGO 1
+wait 200
+expect kit 1
+expect brk 4
+expect apart <12
+turn ALGO -1
+wait 200
+expect kit 0
+expect brk 0
+# a new section too: OCT+ is the AMEN's B, OCT- back to A
+tap OCT+
+wait 400
+expect sect 1
+expect brk 1
+expect apart <12
+shot section_b.png
+tap OCT-
+wait 400
+expect sect 0
+expect brk 0
+expect apart <12
+# FILL (ARP), a tap: the kit's fill (the bank's section 4) from the next eighth note to the bar line, then A again
+tap ARP
+wait 200
+expect fill 1
+expect brk 3
+expect apart <12
+shot fill.png
+wait 1500
+expect fill 0
+expect brk 0
+expect apart <12
+# MIDI: note 36 is slice 1, note 60 the first black key
+midi 90 24 64
+wait 20
+expect key_slice 0
+expect slice 0
+midi 80 24 00
+wait 20
+expect key_slice -1
+midi 90 3C 64
+wait 20
+expect pads_on 1
+midi 80 3C 00
+wait 20
+expect pads_on 0
+# stopped: a key still plays its slice, and nothing moves by itself
+tap PLAY
+expect run 0
+wait 400
+expect slice -1
+key w3 down 127
+wait 40
+expect key_slice 3
+expect slice 3
+expect peak >10
+shot stopped.png
+key w3 up
+wait 500
+expect key_slice -1
+wavstop
+expect cuts 0

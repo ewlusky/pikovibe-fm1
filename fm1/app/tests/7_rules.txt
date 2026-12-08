@@ -1,0 +1,97 @@
+# PIKOVIBE FM-1 in the host simulator: the rules, six effects at the end of the library that choose what a step plays
+# by a rule of their own (JAM, WALK, MARKOV, EUCLID, LIFE, CHAOS). On a key they are held, shaped and locked as any
+# effect is; the row of steps under the wave shows where the rule acted ("rule_marks": at how many of the sixteen).
+wait 700
+master 4096
+turn PRESET 15 20
+expect scene 16
+expect v.GHOST 0
+tap PLAY
+wait 3200
+expect rule_marks 0
+# JAM on the first key: before the library's first effect comes its last (CHAOS), and JAM is five before that
+key b0 down 100 100
+wait 60
+expect page 6
+turn SELECT -6
+expect v.key1 32
+expect v.TEMPO 165
+# K1 is its CHANCE: all the way up, and the kit's other grooves cut in at most of the steps
+expect v.key1.1 40
+turn K1 60
+expect v.key1.1 100
+wait 3300
+expect rule_marks >3
+expect my_marks >12
+expect ghost_marks 0
+shot jam.png
+# let go: the groove's own steps again
+key b0 up
+wait 3300
+expect rule_marks 0
+expect pads_on 0
+# locked with a twist of K4, it plays on with no hands: every step is another groove's
+key b0 down 100 100
+wait 40
+turn K4 2 20
+key b0 up
+wait 3300
+expect v.lock1 4
+expect pads_on 1
+expect rule_marks >12
+# FX lets it go, and the groove is back
+tap FX
+wait 3300
+expect v.lock1 0
+expect rule_marks 0
+# LIFE, four on from JAM: the steps where a cell is alive play twice. START up: more of them to begin with
+key b0 down 100 60
+wait 40
+turn SELECT 4
+expect v.key1 36
+expect v.key1.2 25
+turn K2 50
+expect v.key1.2 75
+wait 3300
+expect rule_marks >2
+shot life.png
+# EUCLID, the one before: five hits over eight steps, and the steps between start nothing
+turn SELECT -1
+expect v.key1 35
+expect v.key1.1 5
+expect v.key1.2 8
+wait 3300
+expect rule_marks >8
+shot euclid.png
+# KEEP, with EUCLID held: the two bars go round with no hands, its hits and its rests among them, and no new roll
+tap SEQ
+wait 40
+expect keep 1
+key b0 up
+wait 3300
+expect pads_on 1
+expect my_marks 0
+expect rule_marks >8
+# SEQ again: free, and the groove is back
+tap SEQ
+wait 40
+expect keep 0
+wait 3300
+expect pads_on 0
+expect rule_marks 0
+# CHAOS, held hard, then RESET (hold HOME): the scene's own ROLL is back on the key
+key b0 down 100 127
+wait 40
+turn SELECT 2
+expect v.key1 37
+wait 1600
+expect rule_marks >0
+key b0 up
+press HOME
+wait 700
+release HOME
+wait 200
+expect v.key1 0
+wait 3300
+expect rule_marks 0
+expect cuts 0

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "pikovibe",
+  "name": "PIKOVIBE",
+  "author": "Evan (ewlusky)",
+  "license": "MIT",
+  "tagline": "breaks, cut live",
+  "description": "A break chopper in the spirit of the Pikocore. Nine drum kits with grooves A to D and fills that can lead on by themselves. Sixteen slices on the white keys; each black key holds one of thirty-eight punch-in effects with three settings each (eight answer pressure, six play by rules and dice). Hold a key: K1 to K3 shape it, K4 locks it, SELECT swaps it. A ghost plays the same keys, a numbered pattern that drifts as fast as you say; KEEP loops 2, 4 or 8 bars, PLAIN quiets it, RESET clears it. A tape loop grabs the last bars, in layers. Follows a MIDI clock.",
+  "tags": ["sampler", "drum-machine", "groovebox", "generative"],
+  "install": "https://evanlusky.com/fm1/native/",
+  "site": "https://github.com/ewlusky/pikovibe",
+  "source": "https://github.com/ewlusky/pikovibe",
+  "screenshot": "docs/screen.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-audio-in", "second-core", "velocity", "pressure", "screen-reader"]
+  },
+  "credits": "Built on fm1-base by Charles Vestal and felucca-bsp by Leo Kuroshita (MPL-2.0). After the Pikocore by Zack Scholl (infinite digits)."
+}

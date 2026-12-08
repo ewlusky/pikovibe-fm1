@@ -1,0 +1,118 @@
+# PIKOVIBE FM-1 in the host simulator: the ghost, FILL, KEEP and RESET; a scene lands on the bar.
+wait 700
+master 4096
+# scene 16 has no ghost: two bars, and nothing happened
+turn PRESET 15 20
+tap PLAY
+wait 3200
+expect ghost_marks 0
+expect my_marks 0
+expect pads_ghost 0
+# KEEP: one slice played by hand, kept: it comes round again with no hands, until SEQ frees it
+tapkey w7 110
+wait 400
+expect my_marks >0
+tap SEQ
+wait 40
+expect keep 1
+shot keep.png
+wait 3300
+expect my_marks 0
+expect ghost_marks >0
+tap SEQ
+wait 40
+expect keep 0
+wait 3300
+expect ghost_marks 0
+# FILL: ARP held, the kit's fill (the bank's section 4) plays on, bar after bar; let go, it ends at the bar line. The
+# ghost had no part in it
+wav fill.wav
+press ARP
+wait 20
+expect fill 1
+wait 3000
+expect brk 3
+expect ghost_marks 0
+release ARP
+wait 1500
+expect fill 0
+expect brk 0
+wait 1500
+wavstop
+expect ghost_marks 0
+# a kit with no fill (the second, THINK): ARP held, the ghost is all in; let go, it is gone again
+turn ALGO 1
+wait 400
+expect kit 1
+wav allin.wav
+press ARP
+wait 20
+expect fill 1
+wait 3000
+expect ghost_marks >3
+expect kit 1
+shot allin.png
+release ARP
+wait 40
+expect fill 0
+wait 5000
+wavstop
+expect ghost_marks 0
+expect pads_ghost 0
+turn ALGO -1
+wait 400
+expect kit 0
+# scene 12 (MASH): asked for while it plays, it is the scene at once and its settings land on the bar
+turn PRESET -4 20
+expect scene 12
+wait 4200
+expect v.GHOST 85
+expect v.TEMPO 180
+expect dirty 0
+wav mash.wav
+wait 6000
+wavstop
+expect ghost_marks >4
+shot mash.png
+# everything on: a key locked, another part locked, a key given another effect, KEEP, a knob moved. Hold HOME: all
+# of it back as saved, the bar from its start (scene 12's sixth key holds CRUSH, the library's 18th; the next one is RING)
+key b5 down 100 60
+wait 40
+turn K4 2 20
+turn SELECT 1
+key b5 up
+wait 40
+key b9 down
+wait 40
+turn K4 2
+key b9 up
+wait 40
+tap SEQ
+turn K1 -20
+wait 40
+expect v.locks 32
+expect v.lock10 2
+expect v.key6 18
+expect keep 1
+expect v.GHOST 65
+expect dirty 1
+press HOME
+wait 700
+expect steps <2
+release HOME
+wait 40
+expect keep 0
+expect v.locks 0
+expect v.odds 0
+expect v.key6 17
+expect v.GHOST 85
+expect dirty 0
+expect run 1
+wait 3000
+expect ghost_marks >4
+# PLAY stops it: nothing left on
+tap PLAY
+wait 200
+expect run 0
+expect pads_ghost 0
+expect cuts 0

@@ -1,0 +1,88 @@
+# PIKOVIBE FM-1 in the host simulator: the tape loop. REC grabs the bars just heard, REC again adds a layer, a hold
+# wipes it; and the picture for the page (docs/screen.png).
+wait 700
+master 4096
+# scene 7 (RUSH: the Amen's B at 174, the ghost at 50): two bars are 2759 ms
+turn PRESET 6
+tap PLAY
+wait 3300
+expect tape 0
+tap REC
+wait 300
+expect tape 2
+shot loop.png
+wait 700
+expect tape_pos >0
+# a layer: REC again; once round, it is on by itself
+tap REC
+wait 40
+expect tape 3
+shot layer.png
+wait 3100
+expect tape 2
+# REC during a layer ends it there
+tap REC
+wait 40
+expect tape 3
+tap REC
+wait 40
+expect tape 2
+# the TAPE page: the loop at double speed, quieter
+tap GLO
+expect page 5
+turn K3 1
+expect v.TSPEED 2
+turn K2 -10
+expect v.TLEVEL 70
+# another kit over the loop, a key locked (scene 7's eighth: CHOP), a slice under a finger: the picture for the page
+turn ALGO 2
+key b7 down 100 60
+wait 40
+turn K4 2 20
+key b7 up
+wait 40
+tap HOME
+wait 1400
+key w9 down 115
+wait 60
+expect tape 2
+expect v.locks 128
+expect key_slice 9
+shot screen.png
+key w9 up
+# and with ROLL leant on: the key's own page, its three settings and its lock
+key b0 down 100 70
+wait 500
+expect page 6
+shot screen_key.png
+key b0 up
+tap FX
+wait 60
+expect v.locks 0
+# a hold wipes the loop
+press REC
+wait 700
+release REC
+wait 40
+expect tape 0
+shot wiped.png
+# REC before two bars are there since the wipe: armed; REC again takes it back
+tap REC
+wait 40
+expect tape 1
+tap REC
+wait 40
+expect tape 0
+# armed and left alone: the loop is on as soon as the bars are there
+tap REC
+wait 3200
+expect tape 2
+# stopped and started again: the loop is still there
+tap PLAY
+wait 300
+expect run 0
+tap PLAY
+wait 600
+expect run 1
+expect tape 2
+expect cuts 0

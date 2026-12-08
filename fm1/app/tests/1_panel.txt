@@ -1,0 +1,216 @@
+# PIKOVIBE FM-1 in fm1-base's host simulator (fm1/build.sh host): the start, the five pages and their knobs, the
+# named knobs, the kit's sections, tap tempo, the scenes, saving, a restart, RESET, a screen reader.
+wait 700
+expect cuts 0
+expect run 0
+expect page 1
+expect scene 1
+expect dirty 0
+expect touch 1
+expect two 1
+expect v.TEMPO 165
+expect v.KIT 0
+expect v.SECT 0
+expect v.GHOST 25
+expect tape 0
+expect keep 0
+expect v.locks 0
+expect v.key1 0
+shot boot.png
+leds
+# the five pages, each on its own button
+tap LFO
+expect page 2
+shot ghost.png
+tap ENV
+expect page 3
+shot feel.png
+tap EDIT
+expect page 4
+shot slice.png
+tap GLO
+expect page 5
+shot tape.png
+tap HOME
+expect page 1
+# K1 to K4 turn the four settings of the page shown, and nothing else
+turn K1 5
+expect v.GHOST 30
+expect dirty 1
+turn K2 -10
+expect v.FILTER -10
+turn K3 3
+expect v.DRIVE 23
+turn K4 -4
+expect v.GATE 96
+tap LFO
+turn K1 -5
+expect v.CUTS 55
+expect v.GHOST 30
+turn K2 4
+expect v.ROLLS 54
+turn K3 -5
+expect v.WARPS 30
+turn K4 5
+expect v.COLORS 40
+tap ENV
+turn K1 10
+expect v.SWING 10
+turn K2 5
+expect v.AGE 15
+turn K3 -10
+expect v.WIDTH 40
+tap EDIT
+turn K1 4
+expect v.START 5
+turn K2 -8
+expect v.LENGTH 8
+# a quick turn goes further: the first step 1, the nineteen after it 4 each
+turn K3 -20 20
+expect v.SNAP 23
+turn K4 1
+expect v.TIME 1
+tap GLO
+turn K1 1
+expect v.BARS 2
+turn K2 -5
+expect v.TLEVEL 75
+turn K3 2
+expect v.TSPEED 3
+turn K4 10
+expect v.TFADE 10
+expect v.GHOST 30
+expect v.CUTS 55
+expect v.SWING 10
+expect v.START 5
+shot edited.png
+# the named knobs: the tempo, the kit (it stops at the last one; the fourth kit's groove A is the bank's section 12)
+tap HOME
+turn SELECT 5
+expect v.TEMPO 170
+turn ALGO 3
+expect v.KIT 3
+wait 400
+expect kit 3
+expect sect 0
+expect brk 11
+turn ALGO 20 90
+expect v.KIT 8
+turn ALGO -20 90
+expect v.KIT 0
+# the kit's sections: OCT+ the next groove and round to A, OCT- the one before, both together A. The AMEN has three
+tap OCT+
+expect v.SECT 1
+wait 400
+expect sect 1
+expect brk 1
+leds
+tap OCT+
+expect v.SECT 2
+shot section.png
+tap OCT+
+expect v.SECT 0
+tap OCT-
+expect v.SECT 2
+tap OCT-
+expect v.SECT 1
+press OCT-
+expect v.SECT 0
+tap OCT+
+expect v.SECT 0
+release OCT-
+expect v.SECT 0
+tap OCT-
+expect v.SECT 2
+press OCT+
+press OCT-
+expect v.SECT 0
+release OCT+
+release OCT-
+expect v.SECT 0
+# a kit with fewer grooves takes its last: the AMEN's C, then THINK, which has A and B
+tap OCT-
+expect v.SECT 2
+turn ALGO 1
+expect v.KIT 1
+expect v.SECT 1
+wait 400
+expect kit 1
+expect sect 1
+expect brk 5
+turn ALGO -1
+expect v.KIT 0
+expect v.SECT 1
+tap OCT-
+expect v.SECT 0
+# tap tempo: two taps half a second apart, then a third 0.4 s after
+tap SEL
+wait 420
+tap SEL
+expect v.TEMPO 120
+wait 320
+tap SEL
+expect v.TEMPO 133
+# the scenes: stopped, one loads at once; what was not saved is gone
+turn PRESET 1
+expect scene 2
+expect v.KIT 1
+expect v.SECT 0
+expect v.TEMPO 113
+expect dirty 0
+shot scene2.png
+turn PRESET -1
+expect scene 1
+expect v.GHOST 25
+expect v.TEMPO 165
+expect v.CUTS 60
+# SAVE: a tap saves nothing (it says HOLD IT), a hold saves
+turn K1 15
+expect v.GHOST 40
+expect dirty 1
+expect s.GHOST 25
+tap SAVE
+expect dirty 1
+expect s.GHOST 25
+press SAVE
+wait 700
+release SAVE
+expect dirty 0
+expect s.GHOST 40
+shot saved.png
+# a restart: the saved scene, as saved
+turn PRESET 2
+expect scene 3
+reboot
+wait 700
+expect scene 1
+expect v.GHOST 40
+expect page 1
+expect dirty 0
+expect run 0
+expect cuts 0
+# RESET (hold HOME): back to the scene as saved, on the PLAY page
+turn K1 -10
+expect v.GHOST 30
+tap LFO
+turn K1 7
+expect v.CUTS 67
+press HOME
+expect page 1
+wait 700
+release HOME
+wait 40
+expect v.GHOST 40
+expect v.CUTS 60
+expect dirty 0
+# a screen reader hears the pages, a knob once it rests, and where things stand when it asks
+listen
+tap LFO
+said GHOST PAGE
+turn K1 2
+wait 500
+said CUTS 62
+where
+wait 40
+said PIKOVIBE. SCENE 1. KIT AMEN. SECTION A. GHOST PAGE. STOPPED
+expect cuts 0

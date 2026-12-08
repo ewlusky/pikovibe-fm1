@@ -1,0 +1,135 @@
+# PIKOVIBE FM-1 in the host simulator: this version starting on an FM-1 that ran 3.2 or 3.3. Those kept sixteen scenes
+# of 70 numbers each; this version's have eight more (the DICE and FILL pages), and they sit before the keys' numbers,
+# so every key's effect, its settings and its lock have moved up. The scenes a player saved must still be there:
+# "as33" writes the store as 3.3 did, and the "reboot" after it is this version's first start. Then FX and SAVE held
+# together: the factory's scenes again, as this version has them.
+wait 700
+master 4096
+# a scene changed and saved: scene 3 with more ghost, its ninth key locked on, its second key part locked at 50 %,
+# its first key (ROLL) with another RATE; and two things 3.3 did not have: DRIFT 80, a fill every sixteen bars
+turn PRESET 2
+expect scene 3
+wait 100
+expect v.KIT 2
+expect v.GHOST 30
+turn K1 5
+expect v.GHOST 35
+key b8 down
+wait 40
+turn K4 2 20
+key b8 up
+wait 60
+key b1 down
+wait 40
+turn K4 2
+key b1 up
+wait 60
+key b0 down
+wait 40
+turn K1 2
+key b0 up
+wait 60
+expect v.key1 0
+expect v.key1.1 8
+expect v.key3 6
+expect v.key9 30
+expect v.locks 256
+expect v.lock9 4
+expect v.lock2 2
+tap LFO
+tap LFO
+expect page 7
+turn K2 55
+expect v.DRIFT 80
+press ARP
+wait 40
+turn K1 2
+release ARP
+wait 40
+expect v.FEVERY 4
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect dirty 0
+expect s.GHOST 35
+expect s.DRIFT 80
+expect s.lock2 2
+# the store as 3.3 left it, and a start: the scene is the one saved, each key's numbers in their new places, the part
+# lock too; what 3.3 did not have is as a fresh scene has it
+as33
+reboot
+wait 700
+expect scene 3
+expect v.GHOST 35
+expect v.TEMPO 160
+expect v.KIT 2
+expect v.key1 0
+expect v.key1.1 8
+expect v.key3 6
+expect v.key9 30
+expect v.locks 256
+expect v.lock9 4
+expect v.lock2 2
+expect beats2 4
+expect v.DRIFT 25
+expect v.PATTERN 0
+expect v.PHRASE 1
+expect v.HUMAN 0
+expect v.FEVERY 0
+expect v.FCHANCE 100
+expect v.FSIZE 1
+expect v.FTHEN 0
+expect dirty 0
+shot from33.png
+# the other scenes are there too: scene 2's tempo and kit, scene 16's last key and its silent ghost
+turn PRESET -1
+expect scene 2
+wait 100
+expect v.TEMPO 113
+expect v.KIT 1
+expect v.FEVERY 0
+turn PRESET 14
+expect scene 16
+wait 100
+expect v.GHOST 0
+expect v.key11 10
+expect v.locks 0
+# FX and SAVE held together: the factory's sixteen scenes, as this version has them. Scene 3 is as it came, scene 2
+# has the ghost all in every four bars (its kit has no fill), scene 14 its named pattern; and they are in the store: there after a restart
+turn PRESET -13
+expect scene 3
+wait 100
+expect v.GHOST 35
+press FX
+wait 40
+press SAVE
+wait 700
+release SAVE
+release FX
+wait 300
+expect scene 3
+expect v.GHOST 30
+expect v.locks 0
+expect v.odds 0
+expect v.key1.1 6
+expect dirty 0
+turn PRESET -1
+expect scene 2
+wait 100
+expect v.FEVERY 2
+reboot
+wait 700
+expect scene 3
+expect v.GHOST 30
+expect v.key1.1 6
+turn PRESET -1
+expect scene 2
+wait 100
+expect v.FEVERY 2
+turn PRESET 12
+expect scene 14
+wait 100
+expect v.PATTERN 14
+expect v.DRIFT 0
+expect cuts 0

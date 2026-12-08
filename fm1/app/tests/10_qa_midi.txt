@@ -1,0 +1,57 @@
+# QA (adversarial): a black key held by a MIDI note and by a finger at once. The note is let go while the finger
+# still holds the key, then the finger lets go. Nothing may stay held: until 3.4 the note's release was dropped
+# while the finger held the key, so the key showed as held for good and every step was marked as played by hand.
+# Scene 16 (BLANK): no ghost, so every mark on the steps is the script's.
+wait 700
+master 4096
+turn PRESET 15 20
+expect scene 16
+expect v.GHOST 0
+tap PLAY
+wait 600
+midi 90 3C 64
+wait 100
+expect pads_on 1
+key b0 down 100 60
+wait 100
+midi 80 3C 00
+wait 100
+expect pads_on 1
+key b0 up
+wait 100
+expect pads_on 0
+# two bars and a step later: no step of the two bars was played by hand
+wait 3200
+expect my_marks 0
+shot qa_midi.png
+# and the plain way round still works: a note on its own, held and let go
+midi 90 3D 64
+wait 200
+expect pads_on 2
+expect my_marks >0
+midi 80 3D 00
+wait 3200
+expect pads_on 0
+expect my_marks 0
+# (pads_on is a bit a key: 1 black key 1, 2 black key 2.) ALL NOTES OFF (CC 123, what a DAW sends when it stops) lets go every slice and black key a MIDI note holds, and
+# leaves a key a finger holds as it is. Until 3.6 it was ignored: a cable pulled mid-note left the effect on.
+midi 90 3C 64
+midi 90 24 64
+key b1 down 100 60
+wait 200
+expect pads_on 3
+expect key_slice 0
+midi B0 7B 00
+wait 200
+expect pads_on 2
+expect key_slice -1
+key b1 up
+wait 200
+expect pads_on 0
+# ALL SOUND OFF (CC 120) the same
+midi 90 3C 64
+wait 200
+expect pads_on 1
+midi B0 78 00
+wait 200
+expect pads_on 0

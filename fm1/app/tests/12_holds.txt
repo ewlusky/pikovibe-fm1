@@ -1,0 +1,374 @@
+# PIKOVIBE 4.0's long holds, and a MIDI clock. FX held: PLAIN, the ghost quiet and KEEP let go while every knob stays
+# where it is; held again, or GHOST turned: the ghost is back. SEQ held: KEEP four bars, held again eight, then two.
+# SEL held: SYNC off, and on again, and no tap tempo from the presses; with SYNC on a MIDI clock at 125 sets TEMPO
+# (here, a tick every 20 ms), and its START and STOP start and stop.
+# Scene 16 (BLANK), the Amen at 165, with GHOST turned all the way up so that the ghost is heard at every turn.
+wait 700
+master 4096
+turn PRESET 15 20
+expect scene 16
+expect v.TEMPO 165
+turn K1 100 60
+expect v.GHOST 100
+tap PLAY
+wait 3200
+expect ghost_marks >0
+# PLAIN: the ghost quiet, GHOST where it was
+press FX
+wait 700
+release FX
+expect plain 11
+expect v.GHOST 100
+wait 3200
+expect ghost_marks 0
+shot plain.png
+press FX
+wait 700
+release FX
+expect plain 0
+wait 3200
+expect ghost_marks >0
+# PLAIN again, and GHOST turned: the ghost is back
+press FX
+wait 700
+release FX
+expect plain 11
+turn K1 -1
+expect plain 0
+expect v.GHOST 99
+# KEEP: a tap takes two bars; held, four, then eight, then two
+tap SEQ
+wait 40
+expect keep 1
+expect keep_bars 2
+tap SEQ
+wait 40
+expect keep 0
+press SEQ
+wait 700
+release SEQ
+expect keep 1
+expect keep_bars 4
+wait 2000
+expect keep 1
+expect keep_step <32
+press SEQ
+wait 700
+release SEQ
+expect keep 1
+expect keep_bars 8
+wait 3000
+expect keep_step <64
+press SEQ
+wait 700
+release SEQ
+expect keep 1
+expect keep_bars 2
+expect keep_step <16
+# PLAIN lets KEEP go
+press FX
+wait 700
+release FX
+expect keep 0
+expect plain 11
+press FX
+wait 700
+release FX
+expect plain 0
+tap PLAY
+expect run 0
+# SYNC off and on: the two presses tap no tempo
+press SEL
+wait 700
+release SEL
+expect sync 0
+wait 300
+press SEL
+wait 700
+release SEL
+expect sync 1
+expect v.TEMPO 165
+# a MIDI clock at 125: START starts, the tempo follows, STOP stops
+midi FA
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+midi F8
+wait 18
+expect run 1
+expect v.TEMPO 125
+shot clock.png
+midi FC
+wait 40
+expect run 0
+# the effect's picture in the header, a key at a time (ROLL, STOP, SWEEP, CRUSH, ECHO, VERB in scene 16)
+turn K1 -99 20
+tap PLAY
+wait 400
+key b0 down 100 60
+wait 350
+shot fx_roll.png
+key b0 up
+wait 300
+key b2 down 100 60
+wait 350
+shot fx_stop.png
+key b2 up
+wait 300
+key b5 down 100 60
+wait 350
+shot fx_sweep.png
+key b5 up
+wait 300
+key b6 down 100 60
+wait 350
+shot fx_crush.png
+key b6 up
+wait 300
+key b8 down 100 60
+wait 350
+shot fx_echo.png
+key b8 up
+wait 300
+key b9 down 100 60
+wait 350
+shot fx_verb.png
+key b9 up
+wait 300
+tap PLAY
+expect run 0

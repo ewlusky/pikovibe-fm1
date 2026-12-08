@@ -1,0 +1,170 @@
+# PIKOVIBE FM-1 in the host simulator: the DICE page (LFO a second time: PATTERN, DRIFT, PHRASE, HUMAN) and the fill
+# that comes by itself (the FILL page: the four knobs while ARP is held). Scene 16 (BLANK) is the Amen at 165 with no
+# ghost: a bar is 1455 ms, and nothing happens that the script did not ask for.
+wait 700
+master 4096
+turn PRESET 15 20
+expect scene 16
+# LFO: the GHOST page. Again: the DICE page behind it. Again: GHOST
+tap LFO
+expect page 2
+tap LFO
+expect page 7
+shot dice.png
+tap LFO
+expect page 2
+tap LFO
+expect page 7
+# a fresh scene's dice: PATTERN is NEW, DRIFT 25, PHRASE 4 BARS, HUMAN 0; nothing has been rolled yet
+expect v.PATTERN 0
+expect v.DRIFT 25
+expect v.PHRASE 1
+expect v.HUMAN 0
+expect pattern 0
+# PLAY rolls one of the ninety-nine patterns (the simulator's dice are the same every run: 69). PATTERN stays NEW
+tap PLAY
+wait 300
+expect run 1
+expect pattern 69
+expect v.PATTERN 0
+expect dirty 0
+# K1 one click to the right from NEW: the dice that play are kept, by their number
+turn K1 1
+expect v.PATTERN 69
+expect pattern 69
+expect dirty 1
+shot pattern.png
+# from there it is a number like any other; all the way to the left is NEW again, and what plays is PLAY's roll
+turn K1 2
+expect v.PATTERN 71
+expect pattern 71
+turn K1 -80
+expect v.PATTERN 0
+expect pattern 69
+# stop and PLAY: NEW rolls again (85)
+tap PLAY
+wait 200
+expect run 0
+tap PLAY
+wait 300
+expect pattern 85
+# ... and a pattern with a number stays through a PLAY
+turn K1 1
+expect v.PATTERN 85
+turn K1 -73
+expect v.PATTERN 12
+tap PLAY
+wait 200
+tap PLAY
+wait 300
+expect v.PATTERN 12
+expect pattern 12
+# the page's other three knobs, each its own setting and nothing else
+turn K2 -25
+expect v.DRIFT 0
+turn K3 2
+expect v.PHRASE 3
+turn K3 1
+expect v.PHRASE 3
+turn K4 30
+expect v.HUMAN 30
+expect v.PATTERN 12
+tap LFO
+expect page 2
+expect v.CUTS 60
+tap PLAY
+wait 200
+expect run 0
+# hold ARP: for as long as it is down the knobs are the fill's own page
+press ARP
+wait 60
+expect page 8
+expect v.FEVERY 0
+turn K1 1
+expect v.FEVERY 1
+turn K2 -40
+expect v.FCHANCE 60
+turn K2 40
+expect v.FCHANCE 100
+turn K3 1
+expect v.FSIZE 2
+turn K3 -1
+expect v.FSIZE 1
+turn K4 1
+expect v.FTHEN 1
+shot fillpage.png
+release ARP
+wait 60
+expect page 2
+expect v.CUTS 60
+# EVERY 2 BARS, THEN NEXT, from a fresh PLAY (two bars are 2909 ms): no fill in the first bar and a half, the kit's
+# fill (the bank's section 4) in the second half of the second bar with no hand on ARP, and at the bar line groove B
+wav autofill.wav
+tap PLAY
+wait 2000
+expect fill 0
+expect sect 0
+expect brk 0
+wait 600
+expect fill 1
+expect brk 3
+shot autofill.png
+wait 700
+expect fill 0
+expect v.SECT 1
+expect sect 1
+expect brk 1
+# two bars on: the fill again, and then C
+wait 2910
+expect v.SECT 2
+expect sect 2
+wavstop
+# hold HOME: the scene as saved. No fill of its own, groove A, the dice NEW and as a fresh scene has them
+press HOME
+wait 700
+release HOME
+wait 100
+expect page 1
+expect v.FEVERY 0
+expect v.FTHEN 0
+expect v.SECT 0
+expect v.PATTERN 0
+expect v.DRIFT 25
+expect v.PHRASE 1
+expect v.HUMAN 0
+expect dirty 0
+wait 6000
+expect fill 0
+expect sect 0
+# scene 14 (GLITCH) names its dice: PATTERN 14, DRIFT 0, a phrase of two bars. It is that pattern whatever PLAY rolled
+turn PRESET -2 20
+expect scene 14
+wait 1700
+expect v.PATTERN 14
+expect v.DRIFT 0
+expect v.PHRASE 0
+expect pattern 14
+wait 3000
+expect ghost_marks >3
+# the dice are the scene's: changed, saved, and there after a restart
+tap LFO
+tap LFO
+expect page 7
+turn K4 40
+expect v.HUMAN 40
+expect dirty 1
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect dirty 0
+expect s.HUMAN 40
+reboot
+wait 700
+expect scene 14
+expect v.HUMAN 40
+expect v.PATTERN 14
+expect v.DRIFT 0
+expect pattern 14
+expect page 1
+expect cuts 0
