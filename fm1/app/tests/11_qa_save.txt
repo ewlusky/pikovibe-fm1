@@ -1,0 +1,89 @@
+# QA (adversarial): a save that fails. The flash refuses to write (a worn or failing part); SAVE held, and FX and SAVE
+# held together, must then leave the scenes exactly as the store has them. Until 3.4 a failed SAVE left the new
+# numbers in the scene (RESET then went to them, not to the scene as saved), and a failed factory restore left the
+# factory's sixteen scenes in memory, so the next save that worked wrote them over every scene the player had saved.
+wait 700
+master 4096
+expect scene 1
+expect v.GHOST 25
+turn K1 5
+expect v.GHOST 30
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect s.GHOST 30
+expect dirty 0
+# the flash fails from here: a plain SAVE changes nothing
+flash_fail 1
+turn K1 5
+expect v.GHOST 35
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect s.GHOST 30
+expect dirty 1
+# ... and RESET goes back to the scene as saved
+press HOME
+wait 700
+release HOME
+wait 300
+expect v.GHOST 30
+# FX and SAVE held: the factory's scenes are not written, and they do not take the saved ones' place either
+press FX
+wait 40
+press SAVE
+wait 700
+release SAVE
+release FX
+wait 300
+expect s.GHOST 30
+expect scene 1
+# the flash works again: scene 2 saved as it is, then a restart. Scene 1 is still the one the player saved
+flash_fail 0
+turn PRESET 1
+expect scene 2
+wait 100
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect dirty 0
+reboot
+wait 700
+expect scene 2
+turn PRESET -1
+expect scene 1
+wait 100
+expect v.GHOST 30
+expect s.GHOST 30
+shot qa_save.png
+# A scene turned to while playing waits for the bar: SAVE held in that wait must not write the last scene's
+# settings over the next one (until 3.6 it did: PRESET had already moved the number on). TEMPO at 60 first: a step
+# is 250 ms and a scene lands every eight steps (2 s), so the save below falls well inside one wait.
+turn K1 5
+expect v.GHOST 35
+turn SELECT -150 5
+expect v.TEMPO 60
+expect dirty 1
+tap PLAY
+wait 300
+press SAVE
+wait 200
+turn PRESET 1
+expect scene 2
+wait 400
+expect dirty 1
+release SAVE
+wait 4500
+expect scene 2
+expect dirty 0
+expect v.TEMPO >60
+tap PLAY
+wait 300
+turn PRESET -1
+expect scene 1
+wait 100
+expect s.GHOST 30
+expect s.TEMPO 165

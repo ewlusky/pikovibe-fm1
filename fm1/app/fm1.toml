@@ -1,0 +1,28 @@
+# PIKOVIBE for the FM-1: the build's settings (fm1-base tools/build.py reads them)
+name = "PIKOVIBE"
+id_prefix = "FM-1_951"         # the package identity: dev builds FM-1_95100, releases FM-1_951XXYYZZ
+usb_manufacturer = "ewlusky"
+usb_product = "PIKOVIBE FM-1"
+usb_serial = true              # a serial number of its own: a computer takes it for a new device, not the firmware before it
+title = "PIKOVIBE"
+o2 = ["pv_engine.c", "pv_bank_data.c"]   # the sound engine and the kits' bank: units of their own, the engine at -O2
+unity_opt = "z"                # the platform and the screen at -Oz: the flash is the kits'
+font_trim = true               # each glyph stored as its lit box: the same pixels, the fonts about half the size
+midi_stamp = true              # MIDI in stamped where it lands: a MIDI clock's tempo to the hundredth (SYNC)
+usb_audio_out = false          # a computer does not play through the FM-1 (it records it: USB audio in stays on)
+cpu2 = true                    # the reverb on the second core
+cpu2_fallback = true           # a unit whose second core fails plays on with one
+cpu2_stack = 4096
+ram_layout = "packed"          # one memory budget: the tape loop, the echo and the room take most of it
+app_end = 0xDC000              # the kits take 703 KB: the app area runs up to the panel calibration's place (app.bin
+                               # up to 880,572 B). An install writes over what another firmware kept below this
+tagline = "breaks, cut live"
+repo = "https://github.com/ewlusky/pikovibe"
+licence = "MIT"
+credits = "Built on fm1-base by Charles Vestal and felucca-bsp by Leo Kuroshita (MPL-2.0). After the Pikocore by Zack Scholl (infinite digits)."
+author = "Evan (ewlusky)"
+description = "A break chopper in the spirit of the Pikocore. Nine drum kits with grooves A to D and fills that can lead on by themselves. Sixteen slices on the white keys; each black key holds one of thirty-eight punch-in effects with three settings each (eight answer pressure, six play by rules and dice). Hold a key: K1 to K3 shape it, K4 locks it, SELECT swaps it. A ghost plays the same keys, a numbered pattern that drifts as fast as you say; KEEP loops 2, 4 or 8 bars, PLAIN quiets it, RESET clears it. A tape loop grabs the last bars, in layers. Follows a MIDI clock."
+tags = ["sampler", "drum-machine", "groovebox", "generative"]
+install = "https://evanlusky.com/fm1/native/"
+site = "https://github.com/ewlusky/pikovibe"
+screenshot = "docs/screen.png"

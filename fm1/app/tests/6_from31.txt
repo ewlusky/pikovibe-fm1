@@ -1,0 +1,79 @@
+# PIKOVIBE FM-1 in the host simulator: this version starting on an FM-1 that ran 3.1. 3.1 kept sixteen scenes of 68
+# numbers each; this version's have two more (the part locks). The scenes a player saved must still be there: "as31"
+# writes the store as 3.1 did, and the "reboot" after it is this version's first start.
+wait 700
+master 4096
+# a scene changed and saved: scene 3 with more ghost, its ninth key locked on, its second key part locked
+turn PRESET 2
+expect scene 3
+wait 100
+expect v.KIT 2
+expect v.GHOST 30
+turn K1 5
+expect v.GHOST 35
+key b8 down
+wait 40
+turn K4 2 20
+key b8 up
+wait 60
+key b1 down
+wait 40
+turn K4 2
+key b1 up
+wait 60
+expect v.locks 256
+expect v.lock9 4
+expect v.lock2 2
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect dirty 0
+expect s.GHOST 35
+expect s.lock2 2
+# the store as 3.1 left it, and a start: the scene is the one saved, not the factory's
+as31
+reboot
+wait 700
+expect scene 3
+expect v.GHOST 35
+expect v.TEMPO 160
+expect v.KIT 2
+expect v.locks 256
+expect v.lock9 4
+# (3.1 had no part locks to keep)
+expect v.lock2 0
+expect v.odds 0
+expect dirty 0
+shot from31.png
+# the other scenes are there too, each number in its place: scene 2's tempo, scene 16's last key and its silent ghost
+turn PRESET -1
+expect scene 2
+wait 100
+expect v.TEMPO 113
+expect v.KIT 1
+turn PRESET 14
+expect scene 16
+wait 100
+expect v.GHOST 0
+expect v.key11 10
+expect v.locks 0
+# and from here it saves as this version's: a part lock is kept over the next start
+key b1 down
+wait 40
+turn K4 1
+key b1 up
+wait 60
+expect v.lock2 1
+press SAVE
+wait 700
+release SAVE
+wait 300
+expect dirty 0
+reboot
+wait 700
+expect scene 16
+expect v.lock2 1
+expect beats2 2
+expect v.GHOST 0
+expect cuts 0

@@ -1,0 +1,5 @@
+__pycache__/
+work/
+out/
+app/build/
+app/pv_bank_data.c

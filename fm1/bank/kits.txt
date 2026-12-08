@@ -1,0 +1,49 @@
+# PIKOVIBE FM-1: the kits in the flash. tools/prep_bank.py reads this (its head says how); SOURCES.md says where each
+# file comes from. Nine kits; the first seven keep their numbers, so the factory scenes and saved scenes find them.
+# rate=auto: each section is kept at the lowest rate that loses no more than its kit's loss= (dB, default -12) of its
+# energy; the two record breaks keep more of their top. Lower a loss= (say -14) for a brighter kit that costs more room.
+KIT AMEN loss=-13
+A     cw/cw_amen02_165.wav        bpm=165 rate=auto
+B     cw/cw_amen08_165.wav        bpm=165 rate=auto
+C     cw/cw_amen16_167.wav        bpm=167 from=8 rate=auto
+FILL  cw/cw_amen06_169.wav        bpm=169 from=4 rate=auto
+KIT THINK loss=-13
+A     THINK_bpm113/A_beats8.wav   rate=auto
+B     THINK_bpm113/B_beats8.wav   rate=auto
+KIT HERO                          # B and C re-cut: the band up a fourth and down a fourth (i iv v i)
+A     HEROPROG_bpm160/A_beats8.wav    rate=auto
+B     HEROPROG_bpm160/B_beats8.wav    rate=auto
+C     HEROPROG_bpm160/C_beats8.wav    rate=auto
+D     HEROPROG_bpm160/D_beats8.wav    rate=auto
+FILL  HEROPROG_bpm160/FILL1_beats4.wav rate=auto
+KIT SCORPIO                       # its C was a near copy of D: C is now the record's part 4
+A     SCORPIO_bpm119/A_beats8.wav rate=auto
+B     SCORPIO_bpm119/B_beats8.wav rate=auto
+C     SCORPIO_bpm119/D_beats8.wav rate=auto
+FILL  SCORPIO_bpm119/FILL1_beats4.wav rate=auto
+KIT RJPASIN
+A     RJ5_bpm170/A_beats8.wav     rate=auto
+B     RJ5_bpm170/B_beats8.wav     rate=auto
+C     RJ5_bpm170/C_beats8.wav     rate=auto
+D     RJ5_bpm170/D_beats8.wav     rate=auto
+FILL  RJ5_bpm170/FILL1_beats4.wav rate=auto
+KIT BUMP                          # D re-cut: the band of C up a fourth, with the piano and guitar
+A     BUMPPROG_bpm97/A_beats8.wav    rate=auto
+B     BUMPPROG_bpm97/B_beats8.wav    rate=auto
+C     BUMPPROG_bpm97/C_beats8.wav    rate=auto
+D     BUMPPROG_bpm97/D_beats8.wav    rate=auto
+FILL  BUMPPROG_bpm97/FILL1_beats4.wav rate=auto
+KIT FATED
+A     FATED_bpm193/A_beats8.wav   rate=auto
+B     FATED_bpm193/B_beats8.wav   rate=auto
+C     FATED_bpm193/C_beats8.wav   rate=auto
+D     FATED_bpm193/D_beats8.wav   rate=auto
+FILL  FATED_bpm193/FILL1_beats4.wav rate=auto
+KIT KENSHIN                       # new: a jazz break at 125, RJPasin's guitar through i iv v
+A     KENSHIN_bpm125/A_beats8.wav rate=auto
+B     KENSHIN_bpm125/B_beats8.wav rate=auto
+C     KENSHIN_bpm125/C_beats8.wav rate=auto
+FILL  KENSHIN_bpm125/FILL1_beats4.wav rate=auto
+KIT APACHE loss=-13.5            # new: the Incredible Bongo Band's break, drums and bongos
+A     APACHE_bpm116/A_beats8.wav  rate=auto
+B     APACHE_bpm116/B_beats8.wav  rate=auto

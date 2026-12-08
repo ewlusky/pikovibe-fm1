@@ -1,0 +1,15 @@
+{
+  "what": "A break machine you play with a ghost, after the Pikocore XL. Nine kits with grooves A to D and fills, 38 punch-in effects for any key with three settings each, a ghost that cuts and punches in time by dice you can keep, and a tape that grabs the last bars.",
+  "displayname": "PIKOVIBE",
+  "author": "Evan",
+  "kinds": [
+    "drums"
+  ],
+  "devices": [
+    "m-vave-fm-1"
+  ],
+  "cheat": "https://github.com/ewlusky/pikovibe-fm1/blob/main/fm1/README.md",
+  "image": "docs/card.png",
+  "color": "#FF5A1F",
+  "sounds": "licensed: drum loops and samples, used under licence"
+}
