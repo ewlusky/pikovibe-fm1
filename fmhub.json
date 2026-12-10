@@ -11,5 +11,6 @@
   "cheat": "https://github.com/ewlusky/pikovibe-fm1/blob/main/fm1/README.md",
   "image": "docs/card.png",
   "color": "#FF5A1F",
-  "sounds": "licensed: drum loops and samples, used under licence"
+  "sounds": "licensed: drum loops and samples, used under licence",
+  "verify": "hub-1741a0cf"
 }
