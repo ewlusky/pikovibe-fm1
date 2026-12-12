@@ -37,4 +37,5 @@ a port of [pikocore](https://github.com/schollz/pikocore) by Zack Scholl (MIT).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). fm1-base keeps its own licence.
+MIT, see [LICENSE](LICENSE). The pikocore port's notice and the SDK's are in [NOTICE](NOTICE). fm1-base keeps its own
+licence.
