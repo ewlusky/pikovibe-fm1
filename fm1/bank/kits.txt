@@ -1,13 +1,13 @@
 # PIKOVIBE FM-1: the kits in the flash. tools/prep_bank.py reads this (its head says how); SOURCES.md says where each
 # file comes from. Nine kits; the first seven keep their numbers, so the factory scenes and saved scenes find them.
-# rate=auto: each section is kept at the lowest rate that loses no more than its kit's loss= (dB, default -12) of its
-# energy; the two record breaks keep more of their top. Lower a loss= (say -14) for a brighter kit that costs more room.
-KIT AMEN loss=-13
+# rate=auto: each section is kept at the lowest rate that loses no more than its kit's loss= (dB, default -8.75) of
+# its A-weighted energy (what the ear hears of it). Lower a loss= (say -10) for a brighter kit that costs more room.
+KIT AMEN
 A     cw/cw_amen02_165.wav        bpm=165 rate=auto
 B     cw/cw_amen08_165.wav        bpm=165 rate=auto
 C     cw/cw_amen16_167.wav        bpm=167 from=8 rate=auto
 FILL  cw/cw_amen06_169.wav        bpm=169 from=4 rate=auto
-KIT THINK loss=-13
+KIT THINK
 A     THINK_bpm113/A_beats8.wav   rate=auto
 B     THINK_bpm113/B_beats8.wav   rate=auto
 KIT HERO                          # B and C re-cut: the band up a fourth and down a fourth (i iv v i)
@@ -44,6 +44,6 @@ A     KENSHIN_bpm125/A_beats8.wav rate=auto
 B     KENSHIN_bpm125/B_beats8.wav rate=auto
 C     KENSHIN_bpm125/C_beats8.wav rate=auto
 FILL  KENSHIN_bpm125/FILL1_beats4.wav rate=auto
-KIT APACHE loss=-13.5            # new: the Incredible Bongo Band's break, drums and bongos
+KIT APACHE                        # new: the Incredible Bongo Band's break, drums and bongos
 A     APACHE_bpm116/A_beats8.wav  rate=auto
 B     APACHE_bpm116/B_beats8.wav  rate=auto

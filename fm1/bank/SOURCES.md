@@ -1,14 +1,16 @@
 # Where the kits come from
 
 `bank.bin` is what the firmware carries: nine kits, 36 sections (29 grooves and 7 fills), mono, packed as 4-bit
-ADPCM, 703 KB in all. A kit is one set of drums at one tempo. `tools/prep_bank.py` made the bank from the files listed
-in `kits.txt`: it takes two bars for a groove and one bar for a fill, brings every section to the same loudness, finds
-the drum hits for the slices and marks each slice kick, snare or hat. Each section is kept at the rate its own sound
-needs (`rate=auto`): the lowest of 11,025 to 22,050 Hz at which it loses no more than -12 dB of its energy (-13 dB for
-AMEN and THINK, -13.5 for APACHE). `bank.json` records what it measured: each section's rate and the energy it lost
-(`loss_db`), and for each kit how far apart its grooves are (`pairs`: mel bands, chords two beats at a time, slice
-kinds) and any that are near copies (`near_copies`: none in this bank). The files it was made from are not in this
-repository.
+ADPCM, 695 KB in all. A kit is one set of drums at one tempo. `tools/prep_bank.py` made the bank from the files listed
+in `kits.txt`: it takes two bars for a groove and one bar for a fill, brings every section of a kit to the same
+loudness and matches the kits to each other (BS.1770, on headphones and through a small speaker's high-pass), finds
+the drum hits for the slices and marks each slice kick, snare or hat, and codes each section with its noise shaped
+under the drums' loud bands. Each section is kept at the rate its own sound needs (`rate=auto`): the lowest of 11,025
+to 22,050 Hz at which it loses no more than -8.75 dB of its A-weighted energy. `bank.json` records what it measured:
+each section's rate and what it lost (`loss_db`, A-weighted), each kit's loudness (`lufs`, `lufs_speaker`) and how
+far it was moved (`match_db`), and for each kit how far apart its grooves are (`pairs`: mel bands, chords two beats at
+a time, slice kinds) and any that are near copies (`near_copies`: none in this bank). The files it was made from are
+not in this repository.
 
 HERO, RJPASIN, BUMP, FATED and KENSHIN were put together for PIKOVIBE: a break from the kits below or from the owner's
 libraries, brought to the tempo of a piece of music, with that music's parts (stems) coming in from A to D, and a fill

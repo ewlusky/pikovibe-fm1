@@ -322,6 +322,9 @@ static volatile uint32_t pk_over_n;      /* blocks that took too long */
 static volatile uint32_t pk_mark_t;      /* when a key was sent to the engine (plat_ticks24) ... */
 static volatile uint8_t pk_mark;
 static volatile uint32_t pk_wait;        /* ... and how long it waited for its block, in ticks */
+static volatile uint8_t pk_spk;          /* the built-in speaker plays: it has one channel (the left), so the sound is folded to
+                                          * mono for it; headphones get the stereo */
+static float pk_fold;                    /* the fold, glided: 0 stereo .. 0.5 mono */
 
 static void pk_job(uint32_t n) { pv_verb((int)n); }
 
@@ -343,10 +346,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         pk_job(n);                                   /* one core, or an empty room: here */
     pv_end(pk_l, pk_r, (int)n);
     for (i = 0; i < n; i++) {
-        float l, r;
+        float l, r, d;
         pk_gain += (gain - pk_gain) * 0.004f;
-        l = pk_l[i] * pk_gain;
-        r = pk_r[i] * pk_gain;
+        pk_fold += ((pk_spk ? 0.5f : 0.0f) - pk_fold) * 0.004f;
+        d = (pk_r[i] - pk_l[i]) * pk_fold;            /* mono: each side (l + r) / 2, so a sound panned right is not lost */
+        l = (pk_l[i] + d) * pk_gain;
+        r = (pk_r[i] - d) * pk_gain;
         lr[2 * i] = (int32_t)(l > 8388000.0f ? 8388000.0f : l < -8388000.0f ? -8388000.0f : l);
         lr[2 * i + 1] = (int32_t)(r > 8388000.0f ? 8388000.0f : r < -8388000.0f ? -8388000.0f : r);
     }
@@ -1673,7 +1678,7 @@ static void pk_draw_tape(int all)
  * a hint for what is on, and the load */
 static void pk_draw_status(uint32_t now, int all)
 {
-    uint32_t h, cpu = plat_cpu_pct(), over = pk_over_n, key10, gap10;
+    uint32_t h, cpu = plat_cpu_pct(), over = pk_over_n, gap10;
     int kit = pv_val[P_KIT], sect = pv_val[P_SECT], nsec = pv_kit(kit)->nsec, fill = pv_ui.fill, key, i;
     const char *hint;
     pk_txt a, c;
@@ -1713,28 +1718,24 @@ static void pk_draw_status(uint32_t now, int all)
         return;
     pk_ui.hint_was = hint;
     pk_ui.sta_t = now;
-    /* a key's way to the converter, in tenths of a millisecond: its wait for its block, and the block itself */
-    key10 = (pk_wait / PLAT_TICKS_PER_US + APP_BLOCK * 1000000u / 44118u + 50u) / 100u;
+    /* the figures only when they are news: blocks late (OVER), the panel unread (LAG), the cores nearly full (CPU);
+     * otherwise the line is the hint's (a key's way to the sound stays a host readout, "key_us") */
     gap10 = (pk_ui.gap_show / PLAT_TICKS_PER_US + 50u) / 100u;
     pk_t0(&c);
     if (over) {
         pk_ts(&c, "OVER ");
         pk_ti(&c, (int32_t)over);
-        pk_ts(&c, "  ");
     }
     if (gap10 >= 400u) {                             /* the buttons and knobs went unread for 40 ms or more (a strip
                                                       * of the screen, and the platform's USB start once a second
                                                       * while no cable is in, stay under it; the keys never wait) */
-        pk_ts(&c, "LAG ");
+        pk_ts(&c, c.n ? "  LAG " : "LAG ");
         pk_ti(&c, (int32_t)(gap10 / 10u));
-        pk_ts(&c, "  ");
     }
-    pk_ts(&c, "KEY ");
-    pk_ti(&c, (int32_t)(key10 / 10u));
-    pk_ts(&c, ".");
-    pk_ti(&c, (int32_t)(key10 % 10u));
-    pk_ts(&c, "  CPU ");
-    pk_ti(&c, (int32_t)cpu);
+    if (cpu > 85u) {
+        pk_ts(&c, c.n ? "  CPU " : "CPU ");
+        pk_ti(&c, (int32_t)cpu);
+    }
     h = pk_hs(pk_hs(PK_H0, hint), c.t);
     if (all || h != pk_ui.h_stb) {
         pk_ui.h_stb = h;
@@ -1782,6 +1783,10 @@ void app_ui_init(void)
 void app_frame(void)
 {
     uint32_t now = plat_ms();
+#ifndef PK_HOST_CLOCK
+    pk_spk = (uint8_t)(plat_headphones() == 0);      /* the speaker plays the left channel only (measured 12-10): mono for it;
+                                                      * headphones, or a jack not read yet: stereo */
+#endif
     pk_input(now);
     pk_watch(now);
     pk_speak(now);
