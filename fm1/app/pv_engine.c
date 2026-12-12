@@ -318,6 +318,7 @@ static void dec_chunk(const pv_brk_t *b, uint32_t c, int16_t *out)
 #define NHEAD 3
 #define NCH 8                            /* pieces a head keeps: 8192 samples around where it reads */
 #define XF 96                            /* a crossfade, in samples (2.2 ms) */
+#define SPLIT 0.248f                     /* a head's two bands: one pole at 2 kHz (1 - e^(-2 pi 2000 / 44118)) */
 /* a place in a break: the sample, and how far on towards the next. Kept apart, because one float cannot hold both:
  * 60,000 samples in, it would only move in steps of a 256th, and the tape's speed would be wrong by up to 13 cents */
 typedef struct {
@@ -346,6 +347,12 @@ static inline void pl_move(place_t *q, float d, int32_t len)   /* |d| is less th
     q->i = k >= len ? k - len : k < 0 ? k + len : k;
 }
 static inline float pl_f(place_t q) { return (float)q.i + q.f; }
+/* where a head sits between the speakers, in two bands: its top (over 2 kHz: hats, rides, a snare's crack, a kick's
+ * click) and its body (the kick, the bass, the band); -1 left .. 1 right. The sides are s - d and s + d, so the two
+ * always add up to the mono head: a speaker that plays L + R hears the same as before, whatever WIDTH says */
+typedef struct {
+    float top, body;
+} pan_t;
 typedef struct {
     const pv_brk_t *b;
     int32_t bi, len;
@@ -353,8 +360,9 @@ typedef struct {
     place_t pos;                         /* where it reads */
     float unit;                          /* source samples a step: a sixteenth of the break, or a little more to catch up */
     float rs, as;                        /* the read's speed and the place's advance, source samples a sample */
-    float bend, amp, panl, panr;
-    float plt, prt;                      /* where the pan is going (a slice that carries on into the next) */
+    float bend, amp;
+    pan_t pan, pant;                     /* where it sits, and where it is going (a slice that carries on into the next) */
+    float bz;                            /* its body: one pole at 2 kHz (SPLIT) */
     float g, gt, gstep;                  /* its fade */
     float lpz, lpc;                      /* a roll's sweep: one pole */
     int32_t life;                        /* samples left, < 0: until the next slice */
@@ -525,22 +533,35 @@ static inline float sl_start(const pv_brk_t *b, int s)
     float g = (float)s * sl_unit(b);
     return g + snap * ((float)b->hit[s] - g);
 }
-/* where a slice sits between the speakers: kicks in the middle, snares a little off, hats and rests wide and
- * alternating; the ghost's cuts and a roll's repeats swing from side to side */
-static float sl_pan(const pv_brk_t *b, int s, int who)
+/* where a slice sits between the speakers, by its kind: a kick's body in the middle and its top (the hats over it) a
+ * little to one side; a snare's crack off to one side, beat 2 and beat 4 on opposite sides; hats and rests wide and
+ * alternating, eighth by eighth; the ghost's cuts and a roll's repeats swing from side to side, body and all */
+static pan_t pan_of(float top, float body)
 {
-    float p;
-    if (who == 2)
-        p = (g_side ^= 1) ? 0.85f : -0.85f;
-    else if (who == 3)
-        p = (roll_k & 1) ? 0.6f : -0.6f;
-    else if (b->kind[s] == PV_KIND_KICK)
-        p = 0.0f;
-    else if (b->kind[s] == PV_KIND_SNARE)
-        p = (s & 2) ? 0.2f : -0.2f;
-    else
-        p = (s & 1) ? 0.7f : -0.7f;
-    return p * width;
+    pan_t p;
+    p.top = top * width;
+    p.body = body * width;
+    return p;
+}
+static pan_t sl_pan(const pv_brk_t *b, int s, int who)
+{
+    float d;
+    if (who == 2) {
+        d = (g_side ^= 1) ? 1.0f : -1.0f;
+        return pan_of(d, 0.4f * d);
+    }
+    if (who == 3) {
+        d = (roll_k & 1) ? 0.8f : -0.8f;
+        return pan_of(d, 0.35f * d);
+    }
+    if (b->kind[s] == PV_KIND_KICK)
+        return pan_of((s & 1) ? 0.5f : -0.5f, 0.0f);
+    if (b->kind[s] == PV_KIND_SNARE) {
+        d = (s & 4) ? 1.0f : -1.0f;
+        return pan_of(0.5f * d, 0.15f * d);
+    }
+    d = (s & 1) ? 1.0f : -1.0f;
+    return pan_of(0.9f * d, 0.25f * d);
 }
 static void head_speeds(head_t *h)
 {
@@ -556,7 +577,7 @@ static void head_speeds(head_t *h)
         h->as = tape * strm * hk;
     }
 }
-static void trig(int bi, int slice, float start, float amp, float pan, float bend, float lpc, int xf)
+static void trig(int bi, int slice, float start, float amp, pan_t pan, float bend, float lpc, int xf)
 {
     head_t *h;
     for (int i = 0; i < NHEAD; i++)
@@ -577,8 +598,8 @@ static void trig(int bi, int slice, float start, float amp, float pan, float ben
     h->on = 1;
     h->slice = (uint8_t)slice;
     h->amp = amp;
-    h->panl = h->plt = pan > 0.0f ? 1.0f - pan : 1.0f;
-    h->panr = h->prt = pan < 0.0f ? 1.0f + pan : 1.0f;
+    h->pan = h->pant = pan;
+    h->bz = 0.0f;
     h->bend = bend;
     h->lpc = lpc;
     h->lpz = 0.0f;
@@ -626,11 +647,9 @@ static void trig_slice_at(int bi, int s, float frac, float amp, int who)
         if (d < -half)
             d += (float)b->len;
         if (d < reach && d > -reach) {                     /* near enough to be back on the break's time within the step */
-            float pan = sl_pan(b, s, 0);
             h->slice = (uint8_t)s;
             h->unit = u - d;
-            h->plt = pan > 0.0f ? 1.0f - pan : 1.0f;
-            h->prt = pan < 0.0f ? 1.0f + pan : 1.0f;
+            h->pant = sl_pan(b, s, 0);
             h->life = !run ? (int32_t)sps : swing > 0.001f && !hold_heads ? (int32_t)(sps * 1.02f) : -1;
             head_speeds(h);
             cur_start = sl_start(b, s);
@@ -1114,7 +1133,8 @@ static void rat_tick(void)
 {
     const pv_brk_t *b = &BR[rat_bi];
     int xf = step_len / (rat_n * 4);
-    trig(rat_bi, rat_s, sl_start(b, rat_s), 0.88f, ((rat_k & 1) ? 0.55f : -0.55f) * width, 1.0f, 1.0f,
+    float d = (rat_k & 1) ? 1.0f : -1.0f;
+    trig(rat_bi, rat_s, sl_start(b, rat_s), 0.88f, pan_of(0.7f * d, 0.3f * d), 1.0f, 1.0f,
          xf > XF ? XF : xf < 16 ? 16 : xf);
     rat_k++;
 }
@@ -2327,7 +2347,8 @@ static void heads(float *l, float *r, int i0, int m)
 {
     for (int k = 0; k < NHEAD; k++) {
         head_t *h = &HD[k];
-        float rs, as, g, gt, gs, amp, pl, pr, plt, prt;
+        float rs, as, g, gt, gs, amp, bz;
+        pan_t p, pt;
         int32_t len;
         place_t pos;
         int i;
@@ -2340,10 +2361,9 @@ static void heads(float *l, float *r, int i0, int m)
         gt = h->gt;
         gs = h->gstep;
         amp = h->amp * (1.0f / 32768.0f);
-        pl = h->panl;
-        pr = h->panr;
-        plt = h->plt;
-        prt = h->prt;
+        p = h->pan;
+        pt = h->pant;
+        bz = h->bz;
         pos = h->pos;
         for (i = i0; i < i0 + m; i++) {
             float s, tm = TM[i];
@@ -2389,18 +2409,23 @@ static void heads(float *l, float *r, int i0, int m)
                 }
             }
             s *= g * amp * GE[i];
-            pl += (plt - pl) * 0.006f;                     /* a slice that carried on: its pan glides over (4 ms) */
-            pr += (prt - pr) * 0.006f;
-            l[i] += s * pl;
-            r[i] += s * pr;
+            p.top += (pt.top - p.top) * 0.006f;            /* a slice that carried on: its pan glides over (4 ms) */
+            p.body += (pt.body - p.body) * 0.006f;
+            bz += SPLIT * (s - bz);
+            {
+                float d = p.body * bz + p.top * (s - bz);
+                l[i] += s - d;
+                r[i] += s + d;
+            }
             if (h->life > 0 && --h->life == 0) {
                 gt = 0.0f;
                 gs = -1.0f / 128.0f;
             }
         }
         h->pos = pos;
-        h->panl = pl - plt < 0.001f && plt - pl < 0.001f ? plt : pl;
-        h->panr = pr - prt < 0.001f && prt - pr < 0.001f ? prt : pr;
+        h->pan.top = p.top - pt.top < 0.001f && pt.top - p.top < 0.001f ? pt.top : p.top;
+        h->pan.body = p.body - pt.body < 0.001f && pt.body - p.body < 0.001f ? pt.body : p.body;
+        h->bz = bz;
         h->g = g;
         h->gt = gt;
         h->gstep = gs;

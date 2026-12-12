@@ -16,7 +16,8 @@ manner of the Erica Synths Pikocore XL. Every press it makes shows on the key li
 place the sound is really read from, so rolls, reverses, brakes and scratches all show. One button keeps what just
 happened going round, one grabs it to tape, and one puts everything back.
 
-This is version 4.0.1 (the change list is at the end). Every effect has three settings now, and each one changes the
+This is version 4.1.1 (the change list is at the end): stereo by the kind of each slice on headphones, mono on the
+built-in speaker, kits matched in loudness, and each part's rate and coding chosen by ear. Since 4.0, every effect has three settings, and each one changes the
 sound so that it is heard (a test turns every one of the 114 and listens); the long holds have jobs of their own:
 PLAIN (FX), KEEP four and eight bars (SEQ) and SYNC (SEL), so the FM-1 follows a MIDI clock; and while an effect
 sounds, a little picture of it moves in the header in time with the music. The bank has nine kits. Version 3.0 brought the library of thirty-two effects (after the Pocket Operators' punch-in
@@ -140,11 +141,11 @@ the tall one the beat it is at). Then the
 tape loop, and at the foot the kit, the letters of its grooves with the one that plays lit (FILL in pink while a fill
 plays), the scene and a hint for the way back.
 
-The last line also carries three figures of the machine itself. **KEY** is how long a key press waits for sound, in
-milliseconds: the wait for the next block of audio plus the block (2.9 ms). The keys are read a thousand times a
-second by a timer of their own, so the screen can never make one late. **CPU** is the load in percent. **LAG**
-appears only when the buttons and knobs went unread for 40 ms or more, and **OVER** counts blocks that took too
-long; neither should show.
+The last line is the hint's. Figures of the machine itself show there only when they are news, in red: **CPU** when
+the load passes 85 percent, **LAG** when the buttons and knobs went unread for 40 ms or more, and **OVER** counting
+blocks that took too long; none should show. (A key press reaches the sound within one block and the wait for it,
+about 3 ms: the keys are read a thousand times a second by a timer of their own, so the screen can never make one
+late.)
 
 ## Every control
 
@@ -408,9 +409,12 @@ Turning ALGORITHM changes the kit and leaves the tempo where it is.
 
 The kits are the ones the repository's owner kept after listening to a hundred and eighteen, picked so that each
 sounds like no other. A fill is a transition: the band plays into it. Each part is kept at the rate its own sound
-needs (tools/prep_bank.py `rate=auto`): the lowest of 11,025 to 22,050 Hz at which it loses no more than a sixteenth
-of its energy (-12 dB), or a twentieth for the two record breaks AMEN and THINK, whose cymbals and tambourine are the
-point. So a dark record or a low-passed band costs half the room of a bright one, and nine kits fit where seven did.
+needs (tools/prep_bank.py `rate=auto`): the lowest of 11,025 to 22,050 Hz at which it loses no more than -8.75 dB of
+what the ear hears of it (its A-weighted energy: the ear hears 1 to 6 kHz best and the bass little), so the hats and
+cymbals decide, not the bass. A dark record or a low-passed band costs half the room of a bright one, and nine kits
+fit where seven did. The kits are matched in loudness (BS.1770, as heard on headphones and through a small speaker),
+each moved as a whole so its build-up from A to D stays, and every part is coded with its noise shaped to sit under
+the drums' loud bands.
 No two grooves of a kit are near copies: prep_bank measures every pair (the bands, the chords two beats at a time, the
 kinds of the slices) and names any that are. A scene saved by an earlier version plays the kit now in its place, and
 FX held with SAVE held brings the factory scenes of this version.
@@ -436,9 +440,10 @@ STOP stops it. When the clock stops for a second, TEMPO stays where the clock le
 | Key velocity and pressure, read from the key matrix with no change to the hardware (20 of the 27 keys) | Slices that answer how hard they are hit; eight effect keys that answer how hard they are leant on |
 | A floating-point unit | The whole engine in floating point: interpolated tape speed, smooth filters, real saturation, thirty-eight effects |
 | Two processor cores | The reverb runs on the second core beside everything else (a unit whose second core fails plays on with one) |
-| Stereo output | WIDTH, a ping-pong echo, a stereo comb and room, PAN, UNISON |
+| Stereo output | WIDTH (each slice placed by its kind, in two bands), a ping-pong echo, a stereo comb and room, PAN, UNISON |
+| The headphone jack's switch | Stereo on headphones; with the jack empty the sound is folded to mono, because the built-in speaker plays the left channel only |
 | Audio in blocks of 128 frames, half the usual | A key reaches the sound one block sooner |
-| Flash that is read in place | The kits stay packed in the flash (729 KB of the megabyte) and are unpacked a piece at a time, so any slice of any section is ready at once and changing the kit or the section leaves no gap |
+| Flash that is read in place | The kits stay packed in the flash (695 KB of the megabyte) and are unpacked a piece at a time, so any slice of any section is ready at once and changing the kit or the section leaves no gap |
 
 ## Building and testing it
 
@@ -500,6 +505,38 @@ by lane, and a change that is heard twice before the next), to Vald Labs' [Vekte
 (the families of generators, density apart from chance), to the OXI One's stochastic modes and to Squarp's Hapax
 (chance by the beat); the code is written here.
 The kits are listed in [bank/SOURCES.md](bank/SOURCES.md).
+
+## Changes in 4.1.1
+
+Measured on a real FM-1 (12-10, a microphone at its speaker, the jack empty): the built-in speaker plays the left
+channel only. With the jack empty the sound is now folded to mono, each side (L + R) / 2, gliding over a few ms when a
+plug goes in or out, so whatever sits to the right (PAN, the echo's right taps, UNISON's copies, a hat placed wide) is
+no longer lost or quieter on the speaker. Headphones keep the stereo. (4.1 gave the speaker a third of WIDTH, which on
+one channel only tilted the hits' levels by where they stood.)
+
+## Changes in 4.1
+
+From an outside review of the sound (12-10):
+
+- **Stereo by kind.** Each slice sits between the speakers by what it is, in two bands split at 2 kHz: a kick's body in
+  the middle with the hats over it a little to one side, a snare's crack off to one side (beat 2 and beat 4 opposite),
+  hats and rests wide, eighth by eighth; the ghost's cuts and a roll's repeats swing body and all. The slices used to
+  carry the whole mix, so 4.0 was close to mono (sides 19 dB under the middle even at WIDTH 100). The two sides always
+  add up to the mono sound, so nothing is lost on a speaker that plays both. The FM-1 reads its headphone jack: on the
+  speaker, which may play one side only, the spread is a third of WIDTH's.
+- **The kits match in loudness.** Kits were 3.1 LU apart on headphones and 7.4 LU on a small speaker (the bass-heavy
+  ones lost most); now 2.0 and 2.6. Each kit moves as a whole (AMEN -2.9 dB to APACHE +2.1 dB), so A to D still
+  builds.
+- **The rates go by ear.** A part's rate is chosen by what it loses of its A-weighted energy, not of its energy, which
+  the bass decides. The parts that lost most of their top (RJPASIN A to D, BUMP A, KENSHIN: up to 28 % of what the ear
+  hears) now lose at most 13 %; bright parts that had room to spare give it back. 21 parts are kept at 11,025 Hz
+  instead of 26, and the bank is 8 KB smaller (695 KB).
+- **Quieter coding.** The ADPCM encoder searches 8 paths at a time for the codes whose error, weighed by the part's own
+  spectrum, is least, so the noise sits under the drums' loud bands. Measured against the same parts coded the old
+  way: the share of the sound where the noise rises over the masking threshold drops from 7.2 % to 2.5 % (median of
+  the 36 parts), and the noise above 2 kHz is 1.3 dB lower. The firmware decodes it as before.
+- **The status line is the hint's.** KEY and CPU are gone from the corner; CPU, LAG and OVER show only when they are
+  news.
 
 ## Changes in 4.0.1
 

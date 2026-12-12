@@ -15,9 +15,16 @@ kits.txt names the kits and, under each, its sections:
 ..._bpmN..., or bpm=N. A 44,100 Hz or a 22,050 Hz WAV.)
 
 The rate a section is kept at: rate=HZ, one of RATES (22,050 when none is given), or rate=auto: the lowest of RATES at
-which the section loses no more than loss= dB of its energy (the share above 92 % of the new Nyquist frequency; the
-line's loss=, else its KIT line's, else -12). A bright break keeps its top, a dark record or a low-passed band costs
-less room. bank.json records each section's rate and the energy it lost (loss_db).
+which the section loses no more than loss= dB of what the ear hears of it (its A-weighted energy above 92 % of the
+new Nyquist frequency, as a share of all of it; the line's loss=, else its KIT line's, else -8.75). The A-weighting
+hears 1-6 kHz most and the bass little, so a bright break keeps its top and a dark one costs less room; the bass a
+break is mostly made of no longer decides it. -8.75 is the tightest default at which the nine kits take no more room
+than 4.0's rule (energy, -12). bank.json records each section's rate and what it lost (loss_db, A-weighted).
+
+The kits are matched by loudness: each kit's sections (A to D) are measured (BS.1770, gated) as they are and through a
+small speaker's 350 Hz high-pass, and the whole kit is moved (one gain for all its sections and fills, so its build-up
+from A to D stays) to the kits' median of the mean of the two. bank.json records each kit's lufs, lufs_speaker and
+match_db.
 
 Two grooves of one kit that are near copies (the same drums, the same harmony, the same level) waste the room and make
 a SECTION change that nobody hears. Each kit's pairs of grooves are measured (mel bands, time-aligned; the chord
@@ -25,7 +32,10 @@ content two beats at a time; the slices' kinds) and the near copies are named on
 (near_copies); --strict refuses the bank.
 
 Every section becomes mono IMA ADPCM, with:
-  - the same loudness for all (RMS over its loud parts, peaks held by a look-ahead limiter),
+  - the same loudness for all of a kit's (RMS over its loud parts, peaks held by a look-ahead limiter),
+  - its noise shaped: the codes are a beam search (8 paths) on the error seen through W(z) = A(z/0.94)/A(z/0.6), the
+    section's own spectral envelope (10th-order LPC, every 256 samples), so the noise sits under the drums' loud
+    bands, where they hide it, and less of it is left above 2 kHz (the ear's best band) than a plain encoder leaves,
   - a decoder mark every 1024 samples, so any slice is decoded straight from the flash,
   - each slice's start moved onto its drum hit (hit[]), its kind (rest, kick, snare, hat) and its weight,
   - a 120-column outline for the screen.
@@ -48,7 +58,11 @@ RMS_DB = -15.0                 # loudness of every break (over its loud parts)
 PEAK_DB = -0.3
 # the rates a section may be kept at: each a small fraction of 22,050 and of 44,100, so the resampler stays short
 RATES = (11025, 12600, 13230, 14700, 15750, 17640, 18375, 18900, 22050)
-LOSS_DB = -12.0                # rate=auto: the energy a section may lose above its new Nyquist frequency
+LOSS_DB = -8.75               # rate=auto: the A-weighted energy a section may lose above its new Nyquist frequency
+SPK_HZ = 350.0                 # loudness match: a small speaker's high-pass (12 dB an octave)
+MATCH_DB = (-6.0, 3.0)         # ... and the most a kit is moved down, up
+BEAM = 8                       # ADPCM: paths the encoder keeps
+LPC_N, LPC_BLK, W_G1, W_G2 = 10, 256, 0.94, 0.6    # ... its noise weighting
 NEAR_MEL_DB = 5.0              # near copies: mel bands closer than this (dB, time-aligned, loud bins) ...
 NEAR_CHROMA = 0.04             # ... the chords two beats at a time closer than this (1 - cosine) ...
 NEAR_KINDS = 4                 # ... and no more than this many of the 16 slices of another kind
@@ -98,13 +112,19 @@ def decimate_loop(x, d):
     return y[::d]
 
 
-def loudness(x, rate):
-    """gain to RMS_DB over the loud parts, then a look-ahead limiter (2 ms ahead, 40 ms release) at PEAK_DB"""
+def loud_gain(x, rate):
+    """the gain (linear) that brings x to RMS_DB over its loud parts"""
     fr = int(rate * 0.05)
     nfr = max(1, len(x) // fr)
     r = np.sqrt(np.mean(x[: nfr * fr].reshape(nfr, fr) ** 2, axis=1) + 1e-12)
     loud = r[r > r.max() * 10 ** (-20 / 20.0)]
-    gain = 10 ** (RMS_DB / 20.0) / np.sqrt(np.mean(loud ** 2))
+    return 10 ** (RMS_DB / 20.0) / np.sqrt(np.mean(loud ** 2))
+
+
+def loudness(x, rate, match_db=0.0):
+    """gain to RMS_DB (+ the kit's match_db) over the loud parts, then a look-ahead limiter (2 ms ahead, 40 ms
+    release) at PEAK_DB"""
+    gain = loud_gain(x, rate) * 10 ** (match_db / 20.0)
     y = x * gain
     thr = 10 ** (PEAK_DB / 20.0)
     la = max(1, int(rate * 0.002))
@@ -229,64 +249,107 @@ def classify(x, rate, hits):
     return cls, acc
 
 
+_DIFF = np.zeros((89, 16), np.int64)          # the decoder's step, signed, for each index and code
+for _i in range(89):
+    for _c in range(16):
+        _s = STEP[_i]
+        _d = (_s >> 3) + (_s if _c & 4 else 0) + (_s >> 1 if _c & 2 else 0) + (_s >> 2 if _c & 1 else 0)
+        _DIFF[_i, _c] = -_d if _c & 8 else _d
+_NEXT = np.clip(np.arange(89)[:, None] + np.array([INDEX[c & 7] for c in range(16)])[None, :], 0, 88)
+
+
+def _lpc(x, p):
+    """10th-order LPC by Levinson-Durbin (60 Hz lag window, -40 dB floor): a[1..p] of A(z) = 1 + sum a_k z^-k"""
+    r = np.array([np.dot(x[: len(x) - k], x[k:]) for k in range(p + 1)])
+    if r[0] <= 1e-12:
+        return np.zeros(p)
+    r[0] *= 1.0001
+    r[1:] *= np.exp(-0.5 * (2 * np.pi * 60.0 / 11025 * np.arange(1, p + 1)) ** 2)
+    a = np.zeros(p + 1)
+    a[0] = 1.0
+    err = r[0]
+    for i in range(1, p + 1):
+        k = -(r[i] + np.dot(a[1:i], r[i - 1:0:-1])) / err
+        a[1:i] = a[1:i] + k * a[i - 1:0:-1]
+        a[i] = k
+        err *= 1 - k * k
+        if err <= 0:
+            break
+    return a[1:]
+
+
+def _weights(pcm):
+    """W(z) = A(z/G1) / A(z/G2) for each LPC_BLK samples, from the loop round that block"""
+    x = pcm / 32768.0
+    n = len(x)
+    w = np.hanning(2 * LPC_BLK)
+    k = np.arange(1, LPC_N + 1)
+    out = []
+    for b in range((n + LPC_BLK - 1) // LPC_BLK):
+        c = b * LPC_BLK + LPC_BLK // 2
+        a = _lpc(x[np.arange(c - LPC_BLK, c + LPC_BLK) % n] * w, LPC_N)
+        out.append((a * W_G1 ** k, a * W_G2 ** k))
+    return out
+
+
+def _beam(pcm, pred0, index0, lo, hi, wts):
+    """the codes for pcm[lo:hi] from the state (pred0, index0): the BEAM paths with the least weighted error (the
+    error through W(z)) are kept at each sample, one per decoder state; the best at the end wins"""
+    n = hi - lo
+    pred = np.array([pred0], np.int64)
+    index = np.array([index0], np.int64)
+    cost = np.zeros(1)
+    eh = np.zeros((1, LPC_N))                       # each path's last errors, newest first
+    wh = np.zeros((1, LPC_N))                       # ... and its last weighted errors
+    par = np.zeros((n, BEAM), np.int32)
+    cod = np.zeros((n, BEAM), np.int8)
+    for j in range(n):
+        i = lo + j
+        a1, a2 = wts[i // LPC_BLK]
+        p2 = np.clip(pred[:, None] + _DIFF[index], -32768, 32767)
+        i2 = _NEXT[index]
+        e = (p2 - int(pcm[i])).astype(np.float64)
+        we = e + (eh @ a1 - wh @ a2)[:, None]
+        c2 = (cost[:, None] + we * we).ravel()
+        key = ((p2 + 32768) * 128 + i2).ravel()
+        order = np.argsort(c2, kind="stable")
+        _, first = np.unique(key[order], return_index=True)
+        sel = order[first]
+        sel = sel[np.argsort(c2[sel], kind="stable")[:BEAM]]
+        up = sel // 16
+        par[j, :len(sel)] = up
+        cod[j, :len(sel)] = sel % 16
+        pred, index = p2.ravel()[sel], i2.ravel()[sel]
+        cost = c2[sel] - c2[sel].min()
+        eh = np.concatenate([e.ravel()[sel][:, None], eh[up, :-1]], axis=1)
+        wh = np.concatenate([we.ravel()[sel][:, None], wh[up, :-1]], axis=1)
+    k = int(np.argmin(cost))
+    codes = np.zeros(n, np.int64)
+    for j in range(n - 1, -1, -1):
+        codes[j] = cod[j, k]
+        k = par[j, k]
+    return codes
+
+
 def adpcm_encode(pcm):
     """pcm: int16 loop -> (bytes, marks [(pred, index) before sample k*CK], decoded int16).
     One nibble a sample, the low nibble first. The state is warmed over the loop's end, so the seam joins."""
     n = len(pcm)
-    pcm = [int(v) for v in pcm]
-
-    def run(pred, index, lo, hi, out, dec, marks):
-        for i in range(lo, hi):
-            if marks is not None and i % CK == 0:
-                marks.append((pred, index))
-            x = pcm[i]
-            best = None
-            # the nearest code and its neighbours, judged on this sample and the next
-            step = STEP[index]
-            diff = x - pred
-            sign = 8 if diff < 0 else 0
-            mag = min(7, abs(diff) * 4 // step)
-            for m in {mag, min(7, mag + 1), max(0, mag - 1)}:
-                code = sign | m
-                d = step >> 3
-                if m & 4:
-                    d += step
-                if m & 2:
-                    d += step >> 1
-                if m & 1:
-                    d += step >> 2
-                p2 = pred - d if sign else pred + d
-                p2 = -32768 if p2 < -32768 else 32767 if p2 > 32767 else p2
-                i2 = index + INDEX[m]
-                i2 = 0 if i2 < 0 else 88 if i2 > 88 else i2
-                err = (x - p2) ** 2
-                if i + 1 < n:                              # the next sample, coded greedily from there
-                    s2 = STEP[i2]
-                    df = pcm[i + 1] - p2
-                    m2 = min(7, abs(df) * 4 // s2)
-                    d2 = s2 >> 3
-                    if m2 & 4:
-                        d2 += s2
-                    if m2 & 2:
-                        d2 += s2 >> 1
-                    if m2 & 1:
-                        d2 += s2 >> 2
-                    p3 = p2 - d2 if df < 0 else p2 + d2
-                    p3 = -32768 if p3 < -32768 else 32767 if p3 > 32767 else p3
-                    err += (pcm[i + 1] - p3) ** 2 >> 1
-                if best is None or err < best[0]:
-                    best = (err, code, p2, i2)
-            _, code, pred, index = best
-            if out is not None:
-                out.append(code)
-                dec.append(pred)
-        return pred, index
-
+    pcm = np.asarray(pcm, dtype=np.int64)
+    wts = _weights(pcm)
     warm = min(n, 2048)
-    pred, index = run(pcm[n - warm], 20, n - warm, n, None, None, None)
-    pred = pcm[n - 1]
-    codes, dec, marks = [], [], []
-    run(pred, index, 0, n, codes, dec, marks)
+    pred, index = int(pcm[n - warm]), 20
+    for c in _beam(pcm, pred, index, n - warm, n, wts):
+        pred, index = max(-32768, min(32767, pred + int(_DIFF[index, c]))), int(_NEXT[index, c])
+    pred = int(pcm[n - 1])
+    codes = _beam(pcm, pred, index, 0, n, wts)
+    dec, marks = [], []
+    for i, c in enumerate(codes):
+        if i % CK == 0:
+            marks.append((pred, index))
+        pred, index = max(-32768, min(32767, pred + int(_DIFF[index, c]))), int(_NEXT[index, c])
+        dec.append(pred)
+    codes = [int(c) for c in codes]
     if len(codes) & 1:
         codes.append(0)
     data = bytes(codes[i] | (codes[i + 1] << 4) for i in range(0, len(codes), 2))
@@ -377,13 +440,61 @@ def resample_loop(x, up, down):
     return y[::down]
 
 
+def a_weight(f):
+    """IEC 61672 A-weighting as a power gain, 1 at 1 kHz"""
+    f2 = np.maximum(f, 1.0) ** 2
+    ra = (12194.0 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2))
+    return (ra / 0.79434) ** 2
+
+
 def lost_db(y, rate, rate_out):
-    """the share of y's energy (dB) above 92 % of rate_out's Nyquist frequency: what keeping it at rate_out loses"""
+    """the share (dB) of y's A-weighted energy above 92 % of rate_out's Nyquist frequency: what keeping it at rate_out
+    loses, as the ear weighs it"""
     if rate_out >= rate:
         return -99.0
-    sp = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2
     f = np.fft.rfftfreq(len(y), 1.0 / rate)
+    sp = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2 * a_weight(f)
     return max(-99.0, 10 * math.log10(float(sp[f >= 0.46 * rate_out].sum()) / (float(sp.sum()) + 1e-20) + 1e-12))
+
+
+def _biquad_resp(f, rate, kind, f0, q, gain_db=0.0):
+    """the response at f of an RBJ biquad (high shelf or high-pass) designed at rate"""
+    w0 = 2 * math.pi * f0 / rate
+    al = math.sin(w0) / (2 * q)
+    cw = math.cos(w0)
+    if kind == "shelf":
+        a = 10 ** (gain_db / 40.0)
+        sa = 2 * math.sqrt(a) * al
+        b = [a * ((a + 1) + (a - 1) * cw + sa), -2 * a * ((a - 1) + (a + 1) * cw), a * ((a + 1) + (a - 1) * cw - sa)]
+        d = [(a + 1) - (a - 1) * cw + sa, 2 * ((a - 1) - (a + 1) * cw), (a + 1) - (a - 1) * cw - sa]
+    else:
+        b = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2]
+        d = [1 + al, -2 * cw, 1 - al]
+    z = np.exp(-1j * 2 * np.pi * f / rate)
+    return (b[0] + b[1] * z + b[2] * z * z) / (d[0] + d[1] * z + d[2] * z * z)
+
+
+def loud_blocks(y, rate, speaker=False):
+    """BS.1770 block powers (400 ms, 75 % overlap) of a loop y played on two channels, K-weighted (and through a small
+    speaker's high-pass): the loop is filtered round its seam, in the frequency domain"""
+    f = np.fft.rfftfreq(len(y), 1.0 / rate)
+    h = _biquad_resp(f, rate, "shelf", 1681.974, 0.7072, 3.9998) * _biquad_resp(f, rate, "hp", 38.135, 0.5003)
+    if speaker:
+        h = h * (f ** 2 / np.sqrt(f ** 4 + SPK_HZ ** 4))
+    k = np.fft.irfft(np.fft.rfft(y) * h, len(y))
+    n, hop = int(0.4 * rate), int(0.1 * rate)
+    kk = np.concatenate([k, k[:n]])
+    return [2.0 * float(np.mean(kk[i:i + n] ** 2)) for i in range(0, len(y), hop)]
+
+
+def lufs(blocks):
+    """gated loudness (BS.1770-4) of pooled block powers"""
+    z = np.array([b for b in blocks if b > 10 ** ((-70 + 0.691) / 10)])
+    if not len(z):
+        return -70.0
+    rel = -0.691 + 10 * math.log10(float(z.mean())) - 10.0
+    z = z[-0.691 + 10 * np.log10(z) > rel]
+    return -0.691 + 10 * math.log10(float(z.mean()))
 
 
 def auto_rate(e, dirs):
@@ -419,8 +530,8 @@ def cut(e, dirs, rate_out):
     return decimate_loop(y, d) if d > 1 else y
 
 
-def prepare(e, dirs, groove=None):
-    """groove: the kit's A as cut (float, at this entry's rate), for a fill's lead"""
+def prepare(e, dirs, groove=None, match_db=0.0):
+    """groove: the kit's A as cut (float, at this entry's rate), for a fill's lead; match_db: the kit's loudness match"""
     if e["rate"] == "auto":
         e["rate"] = auto_rate(e, dirs)
     rate = e["rate"]
@@ -438,13 +549,14 @@ def prepare(e, dirs, groove=None):
         w = np.clip((np.arange(len(y)) - (k - xf)) / xf, 0.0, 1.0)
         y = g * (1.0 - w) + y * w
     raw = y
-    y, gain_db, held_db = loudness(y, rate)
+    y, gain_db, held_db = loudness(y, rate, match_db)
     pcm = np.clip(np.round(y * 32767.0), -32768, 32767).astype(np.int16)
     data, marks, dec = adpcm_encode(pcm)
     df = dec.astype(np.float64) / 32768.0
-    nsl = 2 * e["beats"]
-    hits = slice_hits(df, rate, nsl)
-    cls, acc = classify(df, rate, hits)
+    cf = pcm.astype(np.float64) / 32768.0                  # the hits and their kinds from the sound before coding:
+    nsl = 2 * e["beats"]                                   # the coding's noise must not move a slice off its drum
+    hits = slice_hits(cf, rate, nsl)
+    cls, acc = classify(cf, rate, hits)
     if nsl < NSL:                                          # one bar: the second bar's slices are the first's again
         hits = hits + [h + len(pcm) for h in hits]
         cls, acc = cls + cls, acc + acc
@@ -453,7 +565,8 @@ def prepare(e, dirs, groove=None):
     err = df - pcm.astype(np.float64) / 32768.0
     snr = 10 * math.log10(float(np.mean(df ** 2)) / max(1e-12, float(np.mean(err ** 2))))
     return {"e": e, "rate": rate, "len": len(pcm), "data": data, "marks": marks, "hits": hits, "cls": cls,
-            "acc": acc, "env": env, "gain_db": gain_db, "held_db": held_db, "snr_db": snr, "pcm": dec, "raw": raw}
+            "acc": acc, "env": env, "gain_db": gain_db, "held_db": held_db, "snr_db": snr, "pcm": dec, "raw": raw,
+            "out": y}
 
 
 def groove_marks(y, rate, beats):
@@ -535,6 +648,20 @@ def main():
                 analyse(e, dirs)
         return
     strict = strict_flag
+    for kit in kits:                                       # the kits' loudness, to match them
+        bl, bs = [], []
+        for e in kit["sections"]:
+            if e["rate"] == "auto":
+                e["rate"] = auto_rate(e, dirs)
+            y = cut(e, dirs, e["rate"])
+            y = y * loud_gain(y, e["rate"])
+            bl += loud_blocks(y, e["rate"])
+            bs += loud_blocks(y, e["rate"], speaker=True)
+        kit["lufs0"] = (lufs(bl), lufs(bs))
+    target = float(np.median([(a + b) / 2 for a, b in (k["lufs0"] for k in kits)]))
+    for kit in kits:
+        a, b = kit["lufs0"]
+        kit["match_db"] = round(min(MATCH_DB[1], max(MATCH_DB[0], target - (a + b) / 2)), 2)
     brs, ktab, ksum = [], bytearray(), []
     nears = []
     for kit in kits:
@@ -542,7 +669,7 @@ def main():
         groove = None
         marks, kinds = [], []
         for e in kit["sections"]:
-            b = prepare(e, dirs)
+            b = prepare(e, dirs, None, kit["match_db"])
             if groove is None:
                 groove = b["raw"]
             secs.append(len(brs))
@@ -557,11 +684,14 @@ def main():
             if e["rate"] != kit["sections"][0]["rate"]:
                 groove = None
             fills.append(len(brs))
-            brs.append(prepare(e, dirs, groove))
+            brs.append(prepare(e, dirs, groove, kit["match_db"]))
         ktab += struct.pack("<12sBB4B2BHH", kit["name"].encode(), len(secs), len(fills), *(secs + [0] * 4)[:4],
                             *(fills + [0] * 2)[:2], int(round(kit["sections"][0]["bpm"] * 10)), 0)
+        bl = sum((loud_blocks(brs[i]["out"], brs[i]["rate"]) for i in secs), [])
+        bs = sum((loud_blocks(brs[i]["out"], brs[i]["rate"], speaker=True) for i in secs), [])
         ksum.append({"name": kit["name"], "sections": [brs[i]["e"]["role"] for i in secs], "fills": len(fills),
-                     "bpm": kit["sections"][0]["bpm"], "pairs": kit["pairs"],
+                     "bpm": kit["sections"][0]["bpm"], "lufs": round(lufs(bl), 1), "lufs_speaker": round(lufs(bs), 1),
+                     "match_db": kit["match_db"], "pairs": kit["pairs"],
                      "near_copies": [p["pair"] for p in kit["near"]]})
     nb, nk = len(brs), len(kits)
     if nb > 255:
@@ -610,7 +740,8 @@ def main():
         json.dump({"kits": ksum, "breaks": summary, "bytes": size}, f, indent=1)
         f.write("\n")
     for k in ksum:
-        print(f"{k['name']:9s} {' '.join(k['sections'])}{' + FILL' * k['fills']:14s} {k['bytes'] / 1024:6.1f} KB")
+        print(f"{k['name']:9s} {' '.join(k['sections'])}{' + FILL' * k['fills']:14s} {k['bytes'] / 1024:6.1f} KB  "
+              f"{k['lufs']:5.1f} LUFS ({k['lufs_speaker']:5.1f} on a small speaker), moved {k['match_db']:+5.2f} dB")
     print(f"bank: {nk} kits, {nb} sections, {size} bytes ({size / 1024:.1f} KB), "
           f"{sum(s['seconds'] for s in summary):.1f} s")
     for name, p in nears:
