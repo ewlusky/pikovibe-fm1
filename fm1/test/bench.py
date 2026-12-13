@@ -32,6 +32,10 @@ class Break:
         self.kind = list(blob[off + 96:off + 112])
         self.weight = list(blob[off + 112:off + 128])
         self.env = list(blob[off + 128:off + 248])
+        self.spk_db10 = struct.unpack_from("<h", blob, off + 248)[0]    # its trim on the FM-1's built-in speaker
+        self.top_mode = (self.flags >> 1) & 3                             # the top rebuilt over its cut (PV_TOP_*),
+        base, w = self.flags >> 3, int.from_bytes(blob[off + 250:off + 256], "little")
+        self.top = [base + ((w >> 3 * s) & 7) - 1 if (w >> 3 * s) & 7 else 0 for s in range(16)]   # each slice's code
         self._blob = blob
         self._pcm = None
 
@@ -85,6 +89,18 @@ def load_bank(path=BANK):
     return brs, kits
 
 
+def notop(path=BANK):
+    """The bank without its rebuilt tops: each section's flags keep FILL alone and its slices' top codes are 0. For the
+    tests that hold the sound against the bank's own samples at the playhead: the noise over the cut is not in them."""
+    blob = bytearray(open(path, "rb").read())
+    nb = struct.unpack_from("<H", blob, 4)[0]
+    for i in range(nb):
+        off = 16 + 256 * i
+        blob[off + 31] &= 1
+        blob[off + 250:off + 256] = bytes(6)
+    return bytes(blob)
+
+
 def build():
     os.makedirs(BUILD, exist_ok=True)
     src = [os.path.join(HERE, "pvhost.c"), os.path.join(FM1, "app", "pv_engine.c")]
@@ -103,6 +119,18 @@ def dicetest():
     cc = os.environ.get("CC", "cc")
     subprocess.run([cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-Wdouble-promotion", "-Wfloat-conversion", "-o", exe,
                     os.path.join(HERE, "dicetest.c")], check=True)
+    p = subprocess.run([exe], capture_output=True)
+    return p.returncode == 0, p.stdout.decode().strip().split("\n")
+
+
+def spktest():
+    """The built-in speaker's voice (spk_test.c on app/spk_voice.h, with the engine's flags): -> (every promise held,
+    its lines)."""
+    os.makedirs(BUILD, exist_ok=True)
+    exe = os.path.join(BUILD, "spk_test")
+    cc = os.environ.get("CC", "cc")
+    subprocess.run([cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-Wdouble-promotion", "-Wfloat-conversion", "-o", exe,
+                    os.path.join(HERE, "spk_test.c"), "-lm"], check=True)
     p = subprocess.run([exe], capture_output=True)
     return p.returncode == 0, p.stdout.decode().strip().split("\n")
 

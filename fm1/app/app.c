@@ -12,6 +12,7 @@
  * is pv_map.h's: the buttons' table (PV_BUTTONS) sends every press through pk_act, the one place an action is done,
  * and the knobs' table (PV_KNOBS) through pk_turn. */
 #include "pv_engine.h"
+#include "spk_voice.h"                 /* the built-in speaker's voice */
 
 /* ----------------------------------------------------------------- scenes --- */
 /* what marks the saved scenes as this version's. Another count of settings, or another meaning for one (3.1: the
@@ -319,20 +320,47 @@ static float pk_gain;                    /* glides to MASTER: no step at a block
 static uint8_t pk_two;                   /* the second core runs: the room is its job */
 static volatile uint8_t pk_quiet;        /* app_panic: silence */
 static volatile uint32_t pk_over_n;      /* blocks that took too long */
+#ifdef APP_LOG
+static volatile uint32_t pk_blk_max, pk_blk_us, pk_blk_n;   /* the render's time since the last readout: the longest
+                                                             * block (ticks), the sum (us) and the blocks */
+static volatile uint32_t pk_blk_big, pk_blk_late;           /* ... the blocks over 2 ms, and over 90 % of their time */
+static uint32_t pk_pf_t[3], pk_pf_c[3];  /* this block (pv_prof): when the heads and the colours ended; its slices
+                                          * started, steps and pieces of ADPCM decoded */
+static volatile uint16_t pk_w[11];       /* the longest block's parts, us: pv_begin, the heads, the colours, the rest of
+                                          * pv_main, the room (or the wait for it), pv_end, the speaker and the output;
+                                          * then the second core on, and its slices, steps and pieces */
+static void pk_prof(int at)              /* (the engine, in the audio interrupt) */
+{
+    if (at >= 1 && at <= 2)
+        pk_pf_t[at] = plat_ticks24();
+    else if (at >= 10 && at <= 12)
+        pk_pf_c[at - 10]++;
+}
+static inline uint16_t pk_us(uint32_t ticks) { return (uint16_t)(ticks / PLAT_TICKS_PER_US > 65535u ? 65535u : ticks / PLAT_TICKS_PER_US); }
+#endif
 static volatile uint32_t pk_mark_t;      /* when a key was sent to the engine (plat_ticks24) ... */
 static volatile uint8_t pk_mark;
 static volatile uint32_t pk_wait;        /* ... and how long it waited for its block, in ticks */
 static volatile uint8_t pk_spk;          /* the built-in speaker plays: it has one channel (the left), so the sound is folded to
                                           * mono for it; headphones get the stereo */
 static float pk_fold;                    /* the fold, glided: 0 stereo .. 0.5 mono */
+static spk_voice_t pk_sv;                /* the speaker's voice (spk_voice.h): the jack empty, and no computer recording */
+static float pk_sv_buf[APP_BLOCK];
+static uint8_t pk_sv_on;                 /* pk_sv runs (else it starts afresh: its state would be stale) */
+static float pk_vmix;                    /* the voice's share, glided 0..1 */
 
 static void pk_job(uint32_t n) { pv_verb((int)n); }
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t i;
-    int on2;
-    float gain = pk_quiet ? 0.0f : (float)master_q12 * (8300000.0f / 4096.0f);
+    int on2, sv = 0;
+    float gain = pk_quiet ? 0.0f : (float)master_q12 * (8300000.0f / 4096.0f), gm;
+#ifdef APP_LOG
+    uint32_t t0 = plat_ticks24(), tb, tm, tj, te;
+    pk_pf_t[1] = pk_pf_t[2] = 0;
+    pk_pf_c[0] = pk_pf_c[1] = pk_pf_c[2] = 0;
+#endif
     if (n > APP_BLOCK)
         n = APP_BLOCK;
     if (pk_mark) {                                   /* a key's event is taken by this block */
@@ -340,22 +368,157 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         pk_mark = 0;
     }
     pv_begin((int)n);
+#ifdef APP_LOG
+    tb = plat_ticks24();
+#endif
     on2 = pk_two && pv_verb_busy() && plat_cpu2_on() && plat_cpu2_run(pk_job, n);
     pv_main((int)n);
+#ifdef APP_LOG
+    tm = plat_ticks24();
+#endif
     if (!on2 || plat_cpu2_wait() != 0)
         pk_job(n);                                   /* one core, or an empty room: here */
+#ifdef APP_LOG
+    tj = plat_ticks24();
+#endif
     pv_end(pk_l, pk_r, (int)n);
+#ifdef APP_LOG
+    te = plat_ticks24();
+#endif
+#ifndef PK_HOST_CLOCK
+    sv = pk_spk && !plat_usb_audio_rec();            /* a computer records the USB audio before MASTER and the speaker:
+                                                      * it gets the sound as it is */
+#endif
+    if (sv || pk_vmix > 0.0005f) {
+        if (!pk_sv_on) {
+            spk_voice_init(&pk_sv);
+            pk_sv_on = 1;
+        }
+        pk_sv.trim_t = pv_speaker_trim();            /* the groove or fill that plays: its trim on the speaker */
+        gm = gain > pk_gain ? gain : pk_gain;        /* MASTER as it is or where it glides to, the louder: the voice runs
+                                                      * before it, so it limits only what would clip at the output */
+        pk_sv.ceiling = gm * 16.0f > 8300000.0f ? SV_CEIL * (8300000.0f / gm) : SV_CEIL * 16.0f;
+        for (i = 0; i < n; i++)
+            pk_sv_buf[i] = 0.5f * (pk_l[i] + pk_r[i]);
+        spk_voice_block(&pk_sv, pk_sv_buf, (int)n);
+    } else {
+        pk_sv_on = 0;
+        pk_vmix = 0.0f;
+    }
     for (i = 0; i < n; i++) {
         float l, r, d;
         pk_gain += (gain - pk_gain) * 0.004f;
         pk_fold += ((pk_spk ? 0.5f : 0.0f) - pk_fold) * 0.004f;
         d = (pk_r[i] - pk_l[i]) * pk_fold;            /* mono: each side (l + r) / 2, so a sound panned right is not lost */
-        l = (pk_l[i] + d) * pk_gain;
-        r = (pk_r[i] - d) * pk_gain;
+        l = pk_l[i] + d;
+        r = pk_r[i] - d;
+        if (pk_sv_on) {                              /* the voice in or out over a few ms */
+            pk_vmix += ((float)sv - pk_vmix) * 0.004f;
+            l += (pk_sv_buf[i] - l) * pk_vmix;
+            r += (pk_sv_buf[i] - r) * pk_vmix;
+        }
+        l *= pk_gain;
+        r *= pk_gain;
         lr[2 * i] = (int32_t)(l > 8388000.0f ? 8388000.0f : l < -8388000.0f ? -8388000.0f : l);
         lr[2 * i + 1] = (int32_t)(r > 8388000.0f ? 8388000.0f : r < -8388000.0f ? -8388000.0f : r);
     }
+#ifdef APP_LOG
+    {
+        uint32_t tz = plat_ticks24(), t = tz - t0;
+        if (t > pk_blk_max) {                        /* the longest yet: where its time went */
+            uint32_t h1 = pk_pf_t[1] ? pk_pf_t[1] : tm, h2 = pk_pf_t[2] ? pk_pf_t[2] : tm;
+            pk_blk_max = t;
+            pk_w[0] = pk_us(tb - t0);
+            pk_w[1] = pk_us(h1 - tb);
+            pk_w[2] = pk_us(h2 - h1);
+            pk_w[3] = pk_us(tm - h2);
+            pk_w[4] = pk_us(tj - tm);
+            pk_w[5] = pk_us(te - tj);
+            pk_w[6] = pk_us(tz - te);
+            pk_w[7] = (uint16_t)on2;
+            pk_w[8] = (uint16_t)pk_pf_c[0];
+            pk_w[9] = (uint16_t)pk_pf_c[1];
+            pk_w[10] = (uint16_t)pk_pf_c[2];
+        }
+        if (t >= 2000u * PLAT_TICKS_PER_US)
+            pk_blk_big++;
+        if (t >= APP_BLOCK * 900000u / 44118u * PLAT_TICKS_PER_US)   /* (2,611 us) */
+            pk_blk_late++;
+        if (pk_blk_n >= 100000u) {                   /* (never read for five minutes: the average stays an average) */
+            pk_blk_us >>= 1;
+            pk_blk_n >>= 1;
+        }
+        pk_blk_us += t / PLAT_TICKS_PER_US;
+        pk_blk_n++;
+    }
+#endif
 }
+
+#ifdef APP_LOG
+/* the readout's lines (main loop), each since the last readout: "blk max 812 avg 640 of 2901 n 1723" (microseconds; a
+ * block's budget at 44,117.647 Hz), "over 0 cpu 22 two 1", "kit 1 sect 0 run 1 spk 1", "big 0 late 0" (blocks over
+ * 2 ms, over 90 %), then the longest block's parts: "w beg 9 hd 512 co 280 mn 4" (pv_begin, the heads, the colours,
+ * the rest of pv_main), "w job 30 end 60 out 70 on2 1" (the room or the wait for it, pv_end, the speaker and the
+ * output; the second core), "w trig 1 step 1 dec 2" (slices started, steps, pieces of ADPCM decoded in it) */
+void app_log(void (*line)(const char *t))
+{
+    static const char *const W[11] = {"w beg ", " hd ", " co ", " mn ", "w job ", " end ", " out ", " on2 ", "w trig ",
+                                      " step ", " dec "};
+    pk_txt t;
+    uint16_t w[11];
+    uint32_t f = plat_lock(), mx = pk_blk_max, us = pk_blk_us, n = pk_blk_n, big = pk_blk_big, late = pk_blk_late, i;
+    for (i = 0; i < 11u; i++)
+        w[i] = pk_w[i];
+    pk_blk_max = 0;
+    pk_blk_us = 0;
+    pk_blk_n = 0;
+    pk_blk_big = 0;
+    pk_blk_late = 0;
+    plat_unlock(f);
+    pk_t0(&t);
+    pk_ts(&t, "blk max ");
+    pk_ti(&t, (int32_t)(mx / PLAT_TICKS_PER_US));
+    pk_ts(&t, " avg ");
+    pk_ti(&t, n ? (int32_t)(us / n) : -1);
+    pk_ts(&t, " of ");
+    pk_ti(&t, (int32_t)(APP_BLOCK * 1000000u / 44118u));
+    pk_ts(&t, " n ");
+    pk_ti(&t, (int32_t)n);
+    line(t.t);
+    pk_t0(&t);
+    pk_ts(&t, "over ");
+    pk_ti(&t, (int32_t)pk_over_n);
+    pk_ts(&t, " cpu ");
+    pk_ti(&t, (int32_t)plat_cpu_pct());
+    pk_ts(&t, " two ");
+    pk_ti(&t, pk_two);
+    line(t.t);
+    pk_t0(&t);
+    pk_ts(&t, "kit ");
+    pk_ti(&t, pv_val[P_KIT] + 1);
+    pk_ts(&t, " sect ");
+    pk_ti(&t, pv_val[P_SECT]);
+    pk_ts(&t, " run ");
+    pk_ti(&t, pv_ui.run);
+    pk_ts(&t, " spk ");
+    pk_ti(&t, pk_spk);
+    line(t.t);
+    pk_t0(&t);
+    pk_ts(&t, "big ");
+    pk_ti(&t, (int32_t)big);
+    pk_ts(&t, " late ");
+    pk_ti(&t, (int32_t)late);
+    line(t.t);
+    for (i = 0; i < 11u; i++) {
+        if (i == 0u || i == 4u || i == 8u)
+            pk_t0(&t);
+        pk_ts(&t, W[i]);
+        pk_ti(&t, w[i]);
+        if (i == 3u || i == 7u || i == 10u)
+            line(t.t);
+    }
+}
+#endif
 
 void app_overload(void) { pk_over_n = pk_over_n + 1u; }   /* audio interrupt: a block took over 90 % of its time */
 
@@ -364,6 +527,9 @@ void app_panic(void) { pk_quiet = 1; }
 void app_init(void)
 {
     int i;
+#ifdef APP_LOG
+    pv_prof = pk_prof;                               /* where each block's time goes, for the readout */
+#endif
     pv_init(pv_bank_data, 44117.647f);               /* (the FM-1's true rate) */
     pk_load();
     for (i = 0; i < P_COUNT; i++)

@@ -23,6 +23,12 @@
 
 void *memset(void *, int, size_t);
 void *memcpy(void *, const void *, size_t);
+#ifndef __wasm__
+void (*pv_prof)(int at);
+#define PROF(k) do { if (pv_prof) pv_prof(k); } while (0)
+#else
+#define PROF(k) ((void)0)
+#endif
 
 /* ================================================================ maths ========================================= */
 typedef union { float f; uint32_t u; } fbits;
@@ -313,6 +319,7 @@ static void dec_chunk(const pv_brk_t *b, uint32_t c, int16_t *out)
     for (; i < PV_CK; i++)
         out[i] = 0;
     n_decodes++;
+    PROF(12);
 }
 
 #define NHEAD 3
@@ -363,39 +370,85 @@ typedef struct {
     float bend, amp;
     pan_t pan, pant;                     /* where it sits, and where it is going (a slice that carries on into the next) */
     float bz;                            /* its body: one pole at 2 kHz (SPLIT) */
+    float tg;                            /* its top: the slice's level (0: none), */
+    float tz, te, tn1, tn2, tq[3][2];    /* the envelope's band and follower, the noise's two poles and its ceiling, */
+    uint32_t tseed;                      /* and the noise itself: the same for a slice every time it plays */
     float g, gt, gstep;                  /* its fade */
     float lpz, lpc;                      /* a roll's sweep: one pole */
     int32_t life;                        /* samples left, < 0: until the next slice */
     float gph;                           /* grains: the window's phase */
     place_t gp[2];                       /* and each grain's place */
-    int32_t tag[NCH];
+    int32_t tag[NCH];                    /* the pieces it keeps (break << 16 | piece, -1: none), */
+    uint32_t use[NCH];                   /* when each was last turned to, */
+    uint32_t mru;                        /* and the one read last */
     int16_t buf[NCH][PV_CK];
 } head_t;
 static head_t HD[NHEAD];
 static int cur;                          /* the head that sounds */
+static uint32_t hd_clock;                /* counts the turns from one kept piece to another (hd_piece) */
 
+/* A head keeps the last eight pieces it read, any eight: a piece is looked for in all of them, and a new one is
+ * decoded over the one turned to longest ago. A head needs four at most at once (two grains, each reading four points
+ * that can lie across a piece's end), so the ones it reads are never thrown out. Until 4.2.1 a piece had one place,
+ * its number's last three bits, and a break of 8n + 1 pieces put its last and its first in the same place: a head
+ * reading across the loop's end needs both for every sample, and decoded each again each time. HERO's sections are
+ * 33 pieces long and read at about a quarter of the output's rate, so a head spends some twelve samples there: up to 33
+ * decodes in one block at the loop's end, which took 4.8 ms of the block's 2.9 on the FM-1. The samples read are the
+ * same as before, so the sound is too */
+static const int16_t *hd_miss(head_t *h, uint32_t c, int32_t tag)
+{
+    uint32_t k, old = 0, age = 0;
+    for (k = 0; k < NCH; k++) {
+        if (h->tag[k] == tag)
+            goto found;
+        if (hd_clock - h->use[k] >= age) {
+            age = hd_clock - h->use[k];
+            old = k;
+        }
+    }
+    k = old;
+    dec_chunk(h->b, c, h->buf[k]);
+    h->tag[k] = tag;
+found:
+    h->mru = k;
+    h->use[k] = ++hd_clock;
+    return h->buf[k];
+}
+static inline const int16_t *hd_piece(head_t *h, uint32_t c)
+{
+    int32_t tag = (h->bi << 16) | (int32_t)c;
+    if (h->tag[h->mru] == tag)
+        return h->buf[h->mru];
+    return hd_miss(h, c, tag);
+}
 static inline float hd_s(head_t *h, int32_t i)             /* sample i, 0 <= i < len */
 {
-    uint32_t c = (uint32_t)i >> PV_CK_SHIFT, s = c & (NCH - 1u);
-    int32_t tag = (h->bi << 16) | (int32_t)c;
-    if (h->tag[s] != tag) {
-        dec_chunk(h->b, c, h->buf[s]);
-        h->tag[s] = tag;
-    }
-    return (float)h->buf[s][(uint32_t)i & (PV_CK - 1u)];
+    return (float)hd_piece(h, (uint32_t)i >> PV_CK_SHIFT)[(uint32_t)i & (PV_CK - 1u)];
 }
 static inline float hd_read(head_t *h, place_t p)          /* between the samples: four points (Hermite) */
 {
     int32_t len = h->len, i = p.i;
-    float f = p.f;
-    int32_t im = i - 1, i1 = i + 1, i2 = i + 2;
-    if (im < 0)
-        im += len;
-    if (i1 >= len)
-        i1 -= len;
-    if (i2 >= len)
-        i2 -= len;
-    float ym = hd_s(h, im), y0 = hd_s(h, i), y1 = hd_s(h, i1), y2 = hd_s(h, i2);
+    uint32_t o = (uint32_t)i & (PV_CK - 1u);
+    float f = p.f, ym, y0, y1, y2;
+    if (o >= 1u && o <= PV_CK - 3u && i + 2 < len) {       /* the four in one piece (nearly always): found once */
+        const int16_t *q = hd_piece(h, (uint32_t)i >> PV_CK_SHIFT) + o;
+        ym = (float)q[-1];
+        y0 = (float)q[0];
+        y1 = (float)q[1];
+        y2 = (float)q[2];
+    } else {
+        int32_t im = i - 1, i1 = i + 1, i2 = i + 2;
+        if (im < 0)
+            im += len;
+        if (i1 >= len)
+            i1 -= len;
+        if (i2 >= len)
+            i2 -= len;
+        ym = hd_s(h, im);
+        y0 = hd_s(h, i);
+        y1 = hd_s(h, i1);
+        y2 = hd_s(h, i2);
+    }
     float c1 = 0.5f * (y1 - ym), c2 = ym - 2.5f * y0 + 2.0f * y1 - 0.5f * y2, c3 = 0.5f * (y2 - ym) + 1.5f * (y0 - y1);
     return ((c3 * f + c2) * f + c1) * f + y0;
 }
@@ -418,11 +471,16 @@ static float step_acc;                   /* the part of a sample the steps owe *
 static int32_t base_step;                /* the break's step, 0..LENGTH-1 */
 static uint32_t gstep;                   /* steps since PLAY (the phrase) */
 static int cur_brk;                      /* the section that plays: KIT, SECTION and the fill take effect at a step */
+float pv_speaker_trim(void) { return f_exp2((float)BR[cur_brk].spk_db10 * (0.1f / 6.0206f)); }
 static int cur_kit, cur_sect;
 static float tempo;
 
 /* settings as the engine uses them (apply) */
 static float snap, gate_frac, swing, width, age;
+/* the top over a section's cut, rebuilt as it plays: noise over the cut, as loud as the bank says for the slice, on the
+ * envelope of the octave under the cut, its ceiling as high as the file the section was made from went */
+static float TOPF[3][3][5];              /* [PV_TOP_*][section]: b0 b1 b2 a1 a2 (Butterworth: 6th order at 9 kHz, 4th at 6.5) */
+static float top_att, top_rel;           /* the follower: 0.3 ms up, 12 ms down */
 static int time_grain, loop_start, loop_len;
 static float ghost_amt, w_cuts, w_rolls, w_warps, w_cols;
 static float drive_g, drive_mk, drive_fold;
@@ -563,6 +621,44 @@ static pan_t sl_pan(const pv_brk_t *b, int s, int who)
     d = (s & 1) ? 1.0f : -1.0f;
     return pan_of(0.9f * d, 0.25f * d);
 }
+static float top_gain(const pv_brk_t *b, int s)
+{
+    unsigned bit = 3u * (unsigned)(s & (PV_NSL - 1)), i = bit >> 3;
+    unsigned w = b->top[i] | (i + 1u < sizeof b->top ? (unsigned)b->top[i + 1u] << 8 : 0u), n = (w >> (bit & 7u)) & 7u;
+    if (!((b->flags >> PV_TOP_SHIFT) & 3u) || !n)
+        return 0.0f;
+    return f_exp2((-2.0f + 2.5f * (float)((int)((unsigned)b->flags >> PV_TOP_BASE) + (int)n - 2)) * (3.321928f / 20.0f));
+}
+/* a head starts a slice: its top's level, and its noise, which is the slice's own (the same every time it plays, as a
+ * recorded top would be; a one-bar section's second eight are its first eight again) */
+static void top_slice(head_t *h, int bi, int s)
+{
+    h->tg = top_gain(&BR[bi], s);
+    if (BR[bi].beats < 8)
+        s &= 7;
+    h->tseed = 0x9E3779B9u * (uint32_t)(bi * PV_NSL + s + 1) ^ 0x2545F491u;
+}
+static void top_init(void)
+{
+    static const float Q10[3] = { 1.9319f, 0.7071f, 0.5176f }, Q16[2] = { 1.3066f, 0.5412f };
+    for (int m = 0; m < 3; m++)
+        for (int k = 0; k < 3; k++) {
+            float fc = m == (int)PV_TOP_FULL ? 6500.0f : 9000.0f, *f = TOPF[m][k];
+            float q = m == (int)PV_TOP_FULL ? (k < 2 ? Q16[k] : 0.0f) : Q10[k];
+            if (m == (int)PV_TOP_NONE || q == 0.0f || fc > 0.45f * SR) {   /* (a section that passes as it is) */
+                f[0] = 1.0f;
+                f[1] = f[2] = f[3] = f[4] = 0.0f;
+                continue;
+            }
+            float sn = fsin(fc * ISR), cs = fsin(fc * ISR + 0.25f), al = sn / (2.0f * q), a0 = 1.0f + al;
+            f[0] = f[2] = 0.5f * (1.0f - cs) / a0;
+            f[1] = (1.0f - cs) / a0;
+            f[3] = -2.0f * cs / a0;
+            f[4] = (1.0f - al) / a0;
+        }
+    top_att = f_coef(0.0003f);
+    top_rel = f_coef(0.012f);
+}
 static void head_speeds(head_t *h)
 {
     float tape = h->unit * inv_sps * h->bend;
@@ -580,6 +676,7 @@ static void head_speeds(head_t *h)
 static void trig(int bi, int slice, float start, float amp, pan_t pan, float bend, float lpc, int xf)
 {
     head_t *h;
+    PROF(10);
     for (int i = 0; i < NHEAD; i++)
         if (HD[i].on) {
             HD[i].gt = 0.0f;
@@ -600,6 +697,10 @@ static void trig(int bi, int slice, float start, float amp, pan_t pan, float ben
     h->amp = amp;
     h->pan = h->pant = pan;
     h->bz = 0.0f;
+    top_slice(h, bi, slice);
+    h->tz = 1e30f;                                         /* (the envelope's band starts from the first sample) */
+    h->te = h->tn1 = h->tn2 = 0.0f;
+    memset(h->tq, 0, sizeof h->tq);
     h->bend = bend;
     h->lpc = lpc;
     h->lpz = 0.0f;
@@ -650,6 +751,7 @@ static void trig_slice_at(int bi, int s, float frac, float amp, int who)
             h->slice = (uint8_t)s;
             h->unit = u - d;
             h->pant = sl_pan(b, s, 0);
+            top_slice(h, bi, s);
             h->life = !run ? (int32_t)sps : swing > 0.001f && !hold_heads ? (int32_t)(sps * 1.02f) : -1;
             head_speeds(h);
             cur_start = sl_start(b, s);
@@ -1458,6 +1560,7 @@ static int rev_odds(void)
 }
 static void step_tick(void)
 {
+    PROF(11);
     rat_n = rat_k = 0;                                     /* a ratchet is its step's */
     ui_dice = 0;
     /* the step that ends goes into the record */
@@ -2348,6 +2451,9 @@ static void heads(float *l, float *r, int i0, int m)
     for (int k = 0; k < NHEAD; k++) {
         head_t *h = &HD[k];
         float rs, as, g, gt, gs, amp, bz;
+        float tg, tz, te, tn1, tn2, ac, ae, q00, q01, q10, q11, q20, q21;
+        const float(*tf)[5];
+        uint32_t seed;
         pan_t p, pt;
         int32_t len;
         place_t pos;
@@ -2365,6 +2471,22 @@ static void heads(float *l, float *r, int i0, int m)
         pt = h->pant;
         bz = h->bz;
         pos = h->pos;
+        /* the cut where it is heard now: 0.46 of the section's rate, moved by the speed it is read at */
+        tg = rs > 0.001f && 0.46f * rs * SR < 15000.0f ? h->tg : 0.0f;
+        ac = tg > 0.0f ? 1.0f - f_exp2(-4.1700f * rs) : 0.0f;   /* one pole at the cut (1 - e^(-2 pi 0.46 rs)) ... */
+        ae = tg > 0.0f ? 1.0f - f_exp2(-2.0850f * rs) : 0.0f;   /* ... and at half of it */
+        tf = (const float(*)[5])TOPF[(h->b->flags >> PV_TOP_SHIFT) & 3u];
+        tz = h->tz;
+        te = h->te;
+        tn1 = h->tn1;
+        tn2 = h->tn2;
+        q00 = h->tq[0][0];
+        q01 = h->tq[0][1];
+        q10 = h->tq[1][0];
+        q11 = h->tq[1][1];
+        q20 = h->tq[2][0];
+        q21 = h->tq[2][1];
+        seed = h->tseed;
         for (i = i0; i < i0 + m; i++) {
             float s, tm = TM[i];
             if (!h->grain) {
@@ -2392,6 +2514,33 @@ static void heads(float *l, float *r, int i0, int m)
                 h->gph = ph;
             }
             pl_move(&pos, as * tm, len);
+            if (tg > 0.0f) {                               /* the top over the cut */
+                float v, nz, y;
+                if (tz > 1e29f)
+                    tz = s;
+                tz += ae * (s - tz);
+                v = s - tz;
+                v = v < 0.0f ? -v : v;
+                te += (v > te ? top_att : top_rel) * (v - te);
+                seed = seed * 1664525u + 1013904223u;
+                nz = (float)(int32_t)seed * 8.0659e-10f;   /* -1.73..1.73: one of power */
+                tn1 += ac * (nz - tn1);
+                nz -= tn1;
+                tn2 += ac * (nz - tn2);
+                nz -= tn2;
+                y = tf[0][0] * nz + q00;
+                q00 = tf[0][1] * nz - tf[0][3] * y + q01;
+                q01 = tf[0][2] * nz - tf[0][4] * y;
+                nz = y;
+                y = tf[1][0] * nz + q10;
+                q10 = tf[1][1] * nz - tf[1][3] * y + q11;
+                q11 = tf[1][2] * nz - tf[1][4] * y;
+                nz = y;
+                y = tf[2][0] * nz + q20;
+                q20 = tf[2][1] * nz - tf[2][3] * y + q21;
+                q21 = tf[2][2] * nz - tf[2][4] * y;
+                s += tg * te * y;
+            }
             if (h->lpc < 1.0f) {
                 h->lpz += h->lpc * (s - h->lpz);
                 s = h->lpz;
@@ -2426,6 +2575,17 @@ static void heads(float *l, float *r, int i0, int m)
         h->pan.top = p.top - pt.top < 0.001f && pt.top - p.top < 0.001f ? pt.top : p.top;
         h->pan.body = p.body - pt.body < 0.001f && pt.body - p.body < 0.001f ? pt.body : p.body;
         h->bz = bz;
+        h->tz = tz < 1e29f ? rest(tz) : tz;
+        h->te = rest(te);
+        h->tn1 = rest(tn1);
+        h->tn2 = rest(tn2);
+        h->tq[0][0] = rest(q00);
+        h->tq[0][1] = rest(q01);
+        h->tq[1][0] = rest(q10);
+        h->tq[1][1] = rest(q11);
+        h->tq[2][0] = rest(q20);
+        h->tq[2][1] = rest(q21);
+        h->tseed = seed;
         h->g = g;
         h->gt = gt;
         h->gstep = gs;
@@ -3632,7 +3792,9 @@ void pv_main(int n)
         }
         in_bus = 0;
     }
+    PROF(1);
     colours(BL, BRt, n);
+    PROF(2);
     /* what the screen shows */
     {
         head_t *h = &HD[cur];
@@ -3962,6 +4124,7 @@ void pv_init(const uint8_t *bank, float sr)
         float y = x * (1.0f - x2 * (1.0f / 6.0f - x2 * (1.0f / 120.0f - x2 * (1.0f / 5040.0f - x2 * (1.0f / 362880.0f - x2 * (1.0f / 39916800.0f))))));
         SIN[i] = (qd & 2) ? -y : y;
     }
+    top_init();
     for (i = 0; i < 256; i++) {                            /* mu-law back to 16 bits */
         int u = ~i & 255, s = (((u & 0x0F) << 3) + 0x84) << ((u >> 4) & 7);
         s -= 0x84;

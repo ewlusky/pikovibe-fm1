@@ -410,8 +410,30 @@ What else it showed:
 - **The framework's readout** after all of it: no crash recorded, the 10 kHz timer's longest gap 102 microseconds,
   none late.
 
-Not measured: the load (the CPU figure is on the screen only), and the time from a finger to the sound (a remote
-press makes no click to time it by).
+Not measured then: the load (the CPU figure was on the screen only), and the time from a finger to the sound (a
+remote press makes no click to time it by).
+
+### The load on a real FM-1 (4.2.1, 13 Dec)
+
+The readout (`F0 7D 4C 47 F7`) now times every audio block of 128 frames (2,901 us at 44,117.647 Hz) and says where
+the longest one's time went. A test tool on the PC played all sixteen scenes one after the other with MASTER at 0
+(nothing heard, nothing saved), the jack empty so the speaker's voice ran, and read it every 5 seconds (HERO's two
+scenes every 2.5):
+
+| | 4.2.1 before the fix (fm1-base a62027d) | 4.2.1 |
+|---|---|---|
+| Stopped: longest block, average | 650 us, 570 us (20 %) | 685 us, 561 us (19 %) |
+| Playing: average over a window | 33 to 44 % | 30 to 39 % |
+| Playing: longest block in a window | 1,277 to 4,801 us | 1,269 to 1,951 us (67 %) |
+| Blocks late (over 90 % of their time) | 6 and 7 in two runs, all on HERO | 0 |
+
+The longest blocks are the heads (the three readers of the sections, 0.7 to 1.3 ms), then the colours (0.13 to 0.3
+ms), the engine's end (0.13), the speaker's voice and the output (0.17), and the rest under 0.1 ms each; the second
+core takes the room. The late blocks before the fix were each 16 to 33 pieces of ADPCM decoded in one block, at the
+end of a HERO bar: its sections are 33 pieces long, and a piece's place in a head's store was its number's last three
+bits, so the last and the first shared one and a head reading across the loop's end decoded both for every sample
+(see `hd_miss` in the engine). The framework's 10 kHz timer stayed within 102 us all along, none late, and nothing
+crashed.
 
 ### Beside CHOPPAH
 
