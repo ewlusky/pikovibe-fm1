@@ -32,15 +32,26 @@ typedef struct {
     uint16_t bpm10;                      /* the tempo it was played at, in tenths */
     uint16_t nck;
     uint8_t  beats;                      /* 8: two bars. 4: one bar, and slices 8..15 are slices 0..7 again */
-    uint8_t  flags;                      /* PV_BRK_FILL */
+    uint8_t  flags;                      /* PV_BRK_FILL; bits 1-2: the top the engine rebuilds over the cut (PV_TOP_*);
+                                          * bits 3-7: the top's base, the level of a slice's code 1 (PV_TOP_BASE) */
     uint32_t hit[PV_NSL];                /* each slice's start, on its drum hit (one bar: 8..15 are len further on) */
     uint8_t  kind[PV_NSL];               /* 0 rest, 1 kick, 2 snare, 3 hat */
     uint8_t  weight[PV_NSL];             /* how loud the slice is, 0..255 */
     uint8_t  env[PV_ENV_N];              /* the outline for the screen */
-    uint8_t  pad[8];
+    int16_t  spk_db10;                   /* its trim on the FM-1's built-in speaker (spk_voice.h), tenths of a dB: the
+                                          * speaker plays nothing under ~280 Hz, so a part it loses more of than the
+                                          * bank's usual gets more (0 in a bank made before 4.2) */
+    uint8_t  top[6];                     /* each slice's rebuilt top, 3 bits (slice s: bits 3s..3s+2, the low bits
+                                          * first): 0 none, n: -2 + 2.5 (base + n - 2) dB on the envelope of the
+                                          * octave under the cut (0 in a bank made before 4.2: no top) */
 } pv_brk_t;
 
 #define PV_BRK_FILL 1u
+#define PV_TOP_SHIFT 1                   /* flags >> PV_TOP_SHIFT & 3: */
+#define PV_TOP_NONE 0u                   /*   nothing rebuilt (a section kept whole) */
+#define PV_TOP_10K 1u                    /*   made from a 22,050 Hz file: a top that ends at 10 kHz */
+#define PV_TOP_FULL 2u                   /*   made from a 44,100 Hz file: a top that falls from the cut to 16 kHz */
+#define PV_TOP_BASE 3                    /* flags >> PV_TOP_BASE: the code (1..31) a slice's 1 stands for */
 #define PV_KIT_NSEC 4
 #define PV_KIT_NFILL 2
 

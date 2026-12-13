@@ -2,6 +2,8 @@
 # file comes from. Nine kits; the first seven keep their numbers, so the factory scenes and saved scenes find them.
 # rate=auto: each section is kept at the lowest rate that loses no more than its kit's loss= (dB, default -8.75) of
 # its A-weighted energy (what the ear hears of it). Lower a loss= (say -10) for a brighter kit that costs more room.
+# spk=: dB added to a part's trim on the FM-1's built-in speaker, where a microphone at a real one heard what the
+# speaker's curve did not predict.
 KIT AMEN
 A     cw/cw_amen02_165.wav        bpm=165 rate=auto
 B     cw/cw_amen08_165.wav        bpm=165 rate=auto
@@ -22,13 +24,13 @@ B     SCORPIO_bpm119/B_beats8.wav rate=auto
 C     SCORPIO_bpm119/D_beats8.wav rate=auto
 FILL  SCORPIO_bpm119/FILL1_beats4.wav rate=auto
 KIT RJPASIN
-A     RJ5_bpm170/A_beats8.wav     rate=auto
+A     RJ5_bpm170/A_beats8.wav     rate=auto spk=-2  # 11 Dec: about 2 LU over the curve at the mic
 B     RJ5_bpm170/B_beats8.wav     rate=auto
 C     RJ5_bpm170/C_beats8.wav     rate=auto
 D     RJ5_bpm170/D_beats8.wav     rate=auto
 FILL  RJ5_bpm170/FILL1_beats4.wav rate=auto
 KIT BUMP                          # D re-cut: the band of C up a fourth, with the piano and guitar
-A     BUMPPROG_bpm97/A_beats8.wav    rate=auto
+A     BUMPPROG_bpm97/A_beats8.wav    rate=auto spk=2   # 11 Dec: 2.3 LU under the curve at the mic, in two rounds
 B     BUMPPROG_bpm97/B_beats8.wav    rate=auto
 C     BUMPPROG_bpm97/C_beats8.wav    rate=auto
 D     BUMPPROG_bpm97/D_beats8.wav    rate=auto

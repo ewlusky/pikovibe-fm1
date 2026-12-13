@@ -16,8 +16,8 @@ manner of the Erica Synths Pikocore XL. Every press it makes shows on the key li
 place the sound is really read from, so rolls, reverses, brakes and scratches all show. One button keeps what just
 happened going round, one grabs it to tape, and one puts everything back.
 
-This is version 4.1.1 (the change list is at the end): stereo by the kind of each slice on headphones, mono on the
-built-in speaker, kits matched in loudness, and each part's rate and coding chosen by ear. Since 4.0, every effect has three settings, and each one changes the
+This is version 4.2.1 (the change list is at the end): the cymbals' air rebuilt over every part kept at a low rate, a
+voice of its own for the FM-1's built-in speaker, stereo by the kind of each slice on headphones, kits matched in loudness, and each part's rate and coding chosen by ear. Since 4.0, every effect has three settings, and each one changes the
 sound so that it is heard (a test turns every one of the 114 and listens); the long holds have jobs of their own:
 PLAIN (FX), KEEP four and eight bars (SEQ) and SYNC (SEL), so the FM-1 follows a MIDI clock; and while an effect
 sounds, a little picture of it moves in the header in time with the music. The bank has nine kits. Version 3.0 brought the library of thirty-two effects (after the Pocket Operators' punch-in
@@ -438,10 +438,10 @@ STOP stops it. When the clock stops for a second, TEMPO stays where the clock le
 | The board has | PIKOVIBE uses it for |
 |---|---|
 | Key velocity and pressure, read from the key matrix with no change to the hardware (20 of the 27 keys) | Slices that answer how hard they are hit; eight effect keys that answer how hard they are leant on |
-| A floating-point unit | The whole engine in floating point: interpolated tape speed, smooth filters, real saturation, thirty-eight effects |
+| A floating-point unit | The whole engine in floating point: interpolated tape speed, smooth filters, real saturation, thirty-eight effects, the top of each part rebuilt over its cut as it plays |
 | Two processor cores | The reverb runs on the second core beside everything else (a unit whose second core fails plays on with one) |
 | Stereo output | WIDTH (each slice placed by its kind, in two bands), a ping-pong echo, a stereo comb and room, PAN, UNISON |
-| The headphone jack's switch | Stereo on headphones; with the jack empty the sound is folded to mono, because the built-in speaker plays the left channel only |
+| The headphone jack's switch | Stereo on headphones. With the jack empty, the built-in speaker (which plays the left channel only, nothing under about 280 Hz, and peaks at 560-700 Hz) gets the sound in mono with a voice of its own: the bass it cannot play taken out, the peak halved, 7 dB more and a limiter near the top of MASTER, each groove and fill trimmed for it |
 | Audio in blocks of 128 frames, half the usual | A key reaches the sound one block sooner |
 | Flash that is read in place | The kits stay packed in the flash (695 KB of the megabyte) and are unpacked a piece at a time, so any slice of any section is ready at once and changing the kit or the section leaves no gap |
 
@@ -505,6 +505,76 @@ by lane, and a change that is heard twice before the next), to Vald Labs' [Vekte
 (the families of generators, density apart from chance), to the OXI One's stochastic modes and to Squarp's Hapax
 (chance by the beat); the code is written here.
 The kits are listed in [bank/SOURCES.md](bank/SOURCES.md).
+
+## Changes in 4.2.1
+
+The same PIKOVIBE as 4.2, sound for sound, built on fm1-base's newest code (a62027d, 13 Dec; it was 0a31f39 of
+29 Nov), and with a fault mended that only a real FM-1 showed:
+
+- **No late blocks at the end of HERO's bar.** Each of the three heads keeps eight pieces of 1,024 samples decoded.
+  Until now a piece had one place among the eight, by its number, and a section 33 pieces long (HERO's) put its last
+  piece and its first in the same place, so a head reading across the loop's end decoded both again for every sample:
+  up to 33 pieces in one block, 4.8 ms of its 2.9, about once a bar (6 times in two minutes of the sixteen scenes, all
+  on HERO). Now a piece goes in any of the eight, over the one read longest ago. The same samples are read, so the
+  sound is the same; the rest of the time the heads are a little quicker too (the four points a sample reads are found
+  once, not four times).
+
+What the new fm1-base brings:
+
+- **No hung notes from the TRS jack.** A byte coming in on the MIDI jack could be missed, so a last note-off or a Stop
+  from a keyboard or a DAW was lost.
+- **Installing over another firmware is safe.** Two different firmwares installed one after the other without a
+  power-off could leave the FM-1 in the chip's update mode at its first start (the boot guard read the other build's
+  words as its own count of failed starts).
+- A USB recording no longer drops sound while the flash is written (SAVE of a scene).
+
+And the development readout (`F0 7D 4C 47 F7` over USB MIDI, every fm1-base firmware answers it) now gives the
+render's own time, so the load can be measured on a real FM-1 with nobody at its screen: `blk max 812 avg 640 of 2901
+n 1723` (microseconds since the last readout: the longest block, the average, a block's budget, the blocks),
+`over 0 cpu 22 two 1` (late blocks, the platform's load figure, the second core on), `kit 1 sect 0 run 1 spk 1`,
+`big 0 late 0` (blocks over 2 ms and over 90 % of their time) and where the longest block's time went (`w beg .. hd
+.. co .. mn ..`: the engine's start, the heads, the colours, the rest; `w job .. end .. out .. on2 ..`: the room or
+the wait for the second core, the engine's end, the speaker and the output; `w trig .. step .. dec ..`: slices
+started, steps and pieces of ADPCM decoded in it).
+
+## Changes in 4.2
+
+**The highs rebuilt.** Most parts are kept at 11,025 to 15,750 Hz to fit nine kits in the flash, so everything over
+about half that rate was gone: the air of the hats and cymbals, 10 to 22 dB under the whole of each part but what makes
+a break sound open. The engine now puts it back as it plays: noise over the part's cut (which moves with the speed the
+tape is read at, so BEND and the tape tricks carry it along), under a ceiling as high as the recording went, shaped by
+the level of the octave just under the cut, so it comes and goes with each hat and crash. Each slice has its own level
+(three bits in a spare corner of its section's entry, so the bank is not a byte bigger), set by tools/prep_bank.py to
+make the rebuilt top as loud as the recording's own top was in that slice, measured as the engine plays it, and the
+bench holds the engine to those levels on every groove. A slice's top is the same noise every time it plays, as a recorded top
+would be, so RESET, KEEP and the patterns repeat to the sample. Picked by ear, on an A/B of every kit.
+
+**A voice for the built-in speaker.** Measured on a real FM-1 (a microphone 15 cm in front of it, the jack empty, against
+its own USB sound): the speaker plays nothing useful under about 280 Hz (-22 dB at 300 Hz, -8 dB at 400), is level from
+about 450 Hz with a bump of +9 dB at 560-700 Hz, and nothing limits it. A break's loudest part is its kick and bass,
+under 300 Hz, so on the speaker most of the level went into sound nobody heard. With the jack empty (and no computer
+recording the USB sound, which gets the sound as it is), the mono sound now goes through
+[app/spk_voice.h](app/spk_voice.h):
+
+- a high-pass at 270 Hz (4th order): what the speaker cannot play no longer uses up the room;
+- -5 dB at 590 Hz: half the bump (all of it would cost level where the speaker is strongest);
+- +7 dB, and a limiter that looks 1.45 ms ahead, so no sample is clipped and the drums keep their attack. The voice
+  comes before MASTER, so the limiter is set by MASTER: it only takes what would clip at the output, which happens
+  near the top of the pot. Short of it, the +7 dB and the trims come through whole and nothing pumps;
+- each groove and fill's own trim for the speaker (-3.2 to +6 dB; bank.json `speaker_db` for each section): what the
+  part loses through the speaker's curve against what the bank's parts usually lose is given back, so the speaker
+  keeps the balance the headphones have. A jazz groove that is mostly upright bass (BUMP B) loses 14 LU there and a
+  break with its cymbals 2. The kits, 2 LU apart on headphones, come out 1.8 LU apart through the speaker's curve
+  (without the trims: 4 LU, and the grooves 13).
+
+Checked on a real FM-1 with a microphone 15 cm from the speaker, every kit at its own tempo, at a third of MASTER:
+4.2 is 2.9 LU (AMEN) to 8.7 LU (BUMP) louder than 4.1.1, the most where the speaker lost the most, and nothing is
+limited at that volume. Through the speaker the kits are 2.9 LU apart (leaving out RJPASIN, whose takes varied by
+2.7 LU), as in the USB recording (2.8); without the voice they were 8.9 apart. The speaker's curve predicted each
+groove's loss within about 1 LU for most kits; where the microphone heard more, it decides (kits.txt `spk=`): BUMP's
+A, 2.3 LU under in two rounds, gets 2 dB more, and RJPASIN's A, about 2 LU over, 2 dB less. The voice switches off for a USB recording, and the high-pass costs nothing that was heard.
+Headphones and the USB sound do not change. The voice is one header with no platform calls, for the other firmwares
+to copy.
 
 ## Changes in 4.1.1
 

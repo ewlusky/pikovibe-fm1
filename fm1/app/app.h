@@ -18,6 +18,9 @@ void app_tick(void);
 #define APP_BIG_FONT FONT_M              /* the splash's name in the middle face: 20 KB of flash for the breaks */
 #define APP_OVERLOAD                     /* a block that took too long is counted and shown */
 void app_overload(void);
+#define APP_LOG                          /* the development readout over USB-MIDI (F0 7D 4C 47 F7): the render's own
+                                          * time (the longest block, the average), its late blocks, what plays */
+void app_log(void (*line)(const char *t));
 
 /* the store: the sixteen scenes, and the panel calibration (the platform's) where every fm1-base firmware keeps it */
 enum { OBJ_SCENES, OBJ_PANEL, OBJ_NOBJ };
